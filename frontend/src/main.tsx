@@ -32,6 +32,7 @@ function App() {
   const [filter, setFilter] = useState<Filter>("Saved");
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
+  const [semantic, setSemantic] = useState(false);
   const [genre, setGenre] = useState("");
   const [page, setPage] = useState(0);
   const [revision, refresh] = useState(0);
@@ -52,7 +53,7 @@ function App() {
   const genres = useQuery<string[]>("/genres", revision);
   const search = useQuery<Page>(
     view === "Explore"
-      ? "/movies?" +
+      ? (semantic && term ? "/semantic?" : "/movies?") +
           new URLSearchParams({
             title: term,
             genre,
@@ -79,6 +80,7 @@ function App() {
     setView(next);
     setQuery("");
     setTerm("");
+    setSemantic(false);
     setGenre("");
     setPage(0);
     setSlide(0);
@@ -284,6 +286,34 @@ function App() {
             </select>
           )}
         </div>
+        {view === "Explore" && (
+          <div className="tabs">
+            <button
+              aria-pressed={!semantic}
+              onClick={() => {
+                setSemantic(false);
+                setPage(0);
+              }}
+            >
+              Title
+            </button>
+            <button
+              aria-pressed={semantic}
+              onClick={() => {
+                setSemantic(true);
+                setPage(0);
+              }}
+            >
+              Natural language
+            </button>
+          </div>
+        )}
+        {view === "Explore" && semantic && (
+          <p className="sub">
+            Describe a movie in the search bar, like “a funny adventure in
+            space”. Matches use titles and genres.
+          </p>
+        )}
         {view === "My library" && (
           <div className="tabs">
             {filters.map((f) => (
@@ -309,7 +339,9 @@ function App() {
         )}
         {failed ? (
           <p>
-            Could not load movies.{" "}
+            {semantic
+              ? "Semantic search is unavailable. Switch to Title or start the local encoder."
+              : "Could not load movies."}{" "}
             <button onClick={() => location.reload()}>Retry</button>
           </p>
         ) : loading ? (

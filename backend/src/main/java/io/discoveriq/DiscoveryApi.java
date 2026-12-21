@@ -47,10 +47,15 @@ class DiscoveryApi {
                 from (select * from ratings where user_id=:uid) r
                 full join (select * from preferences where user_id=:uid) p using(movie_id)
                 where score is not null or liked or dismissed
+            ), edges as (
+                select n.candidate, n.weight from neighbors n join history h on n.seed=h.movie_id
+                where h.positive and not h.hidden
+                union all
+                select n.candidate, n.weight*0.15 from content_neighbors n join history h on n.seed=h.movie_id
+                where h.positive and not h.hidden
             ), scores as (
                 select candidate, sum(weight::double precision) as relevance
-                from neighbors n join history h on n.seed=h.movie_id
-                where h.positive and not h.hidden group by candidate
+                from edges group by candidate
             ), votes as (
                 select movie_id,votes from movie_stats
                 union all

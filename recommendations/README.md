@@ -9,7 +9,7 @@ From this directory in PowerShell run
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -r semantic.txt
 python -m unittest discover -s tests -v
 $env:POSTGRES_DB = 'discoveriq_test'
 python -m unittest discover -s integration -v

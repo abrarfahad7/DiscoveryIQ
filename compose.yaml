@@ -27,7 +27,7 @@ services:
       timeout: 12s
       retries: 15
   db:
-    image: postgres:17.7
+    image: pgvector/pgvector:0.8.1-pg17
     environment:
       POSTGRES_DB: discoveriq
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
