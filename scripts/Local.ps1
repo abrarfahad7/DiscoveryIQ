@@ -1,0 +1,81 @@
+# Windows user installation. See docs/local.md for prerequisites.
+param([ValidateSet('Start','Stop','Status')][string]$Action='Start')
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$homeDir = Join-Path $env:LOCALAPPDATA 'DiscoverIQ'
+$pg = Join-Path $homeDir 'pgdata'
+$tools = Join-Path (Split-Path $root) '.tools'
+$env:Path = "$tools\pgsql\bin;$tools\jdk21.0.13_1\bin;$env:Path"
+$python = Join-Path $tools 'py\Scripts\python.exe'
+$api = 'http://127.0.0.1:5173'
+$encoder = 'http://127.0.0.1:8001'
+$env:POSTGRES_USER = 'discover'
+$env:POSTGRES_DB = 'discoveriq'
+$env:DB_PORT = '55439'
+
+function Test-Endpoint([string]$Url) {
+    try {
+        $response = Invoke-RestMethod -Uri $Url -TimeoutSec 3
+        return $null -ne $response
+    } catch { return $false }
+}
+
+function Wait-Endpoint([string]$Url, [int]$Attempts) {
+    for ($n=0; $n -lt $Attempts; $n++) {
+        if (Test-Endpoint $Url) { return $true }
+        Start-Sleep -Seconds 1
+    }
+    return $false
+}
+
+function Stop-LocalComponent([string]$Name, [string]$Match) {
+    $file = Join-Path $homeDir "$Name.pid"
+    if (Test-Path $file) {
+        $processId = [int](Get-Content $file)
+        $instance = Get-CimInstance Win32_Process -Filter "ProcessId=$processId"
+        if ($instance -and $instance.CommandLine -like $Match) {
+            $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$processId"
+            foreach ($child in $children) {
+                if ($child.CommandLine -like $Match) { Stop-Process -Id $child.ProcessId }
+            }
+            if (Get-Process -Id $processId -ErrorAction SilentlyContinue) {
+                Stop-Process -Id $processId
+            }
+        }
+    }
+}
+
+if ($Action -eq 'Status') {
+    Write-Host "DiscoverIQ $api" (Test-Endpoint "$api/api/genres")
+    Write-Host 'Semantic search' (Test-Endpoint "$encoder/health")
+    return
+}
+if ($Action -eq 'Stop') {
+    Stop-LocalComponent 'encoder' '*uvicorn discoveriq.semantic:app*'
+    Stop-LocalComponent 'web' '*-jar app.jar --server.port=5173*'
+    pg_ctl -D $pg status | Out-Null
+    if ($LASTEXITCODE -eq 0) { pg_ctl -D $pg -m fast stop }
+    return
+}
+$env:POSTGRES_PASSWORD = Get-Content "$homeDir\pgpass-local"
+try {
+    pg_ctl -D $pg status | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        pg_ctl -D $pg -l "$homeDir\pg.log" -o '-p 55439' start
+        if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL failed to start' }
+    }
+    if (!(Test-Endpoint "$api/api/genres")) {
+        $web = Start-Process java -WindowStyle Hidden -WorkingDirectory $homeDir -ArgumentList '-jar','app.jar','--server.port=5173' -PassThru -RedirectStandardOutput "$homeDir\web.log" -RedirectStandardError "$homeDir\web.err"
+        $web.Id | Set-Content "$homeDir\web.pid"
+        if (!(Wait-Endpoint "$api/api/genres" 45)) { throw "Check $homeDir\web.log" }
+    }
+    Write-Host "DiscoverIQ is running at $api"
+    if (!(Test-Endpoint "$encoder/health")) {
+        $service = Start-Process $python -WindowStyle Hidden -WorkingDirectory "$root\recommendations" -ArgumentList '-m','uvicorn','discoveriq.semantic:app','--port','8001','--no-access-log' -PassThru -RedirectStandardError "$homeDir\encoder.log"
+        $service.Id | Set-Content "$homeDir\encoder.pid"
+        if (!(Wait-Endpoint "$encoder/health" 120)) { throw "Check $homeDir\encoder.log" }
+    }
+    Write-Host 'Semantic search ready'
+} finally {
+    Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue
+}

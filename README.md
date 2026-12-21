@@ -1,6 +1,28 @@
 # DiscoverIQ
 
-Personal movie discovery and recommendation research. [Phase 3](frontend/README.md) connects a React discovery interface to Spring Boot and the [offline Python ranker](recommendations/README.md). Browse recommendations, filter by title and genre, open similar movies and maintain a personal library. Natural-language search is future work.
+Personal movie discovery and recommendation research. Browse personalized recommendations, search with natural language, compare similar movies and maintain independent libraries for two demo profiles. The application runs locally. No AWS account, public deployment or external inference API is needed.
+
+[Local hosting](docs/local.md) · [Web application](frontend/README.md) · [Ranking evaluation](recommendations/README.md) · [Performance](performance/README.md)
+
+```mermaid
+flowchart LR
+  UI[React] --> API[Spring Boot]
+  API --> DB[(PostgreSQL)]
+  API --> Encoder[FastAPI and MiniLM]
+  Encoder --> DB
+  Batch[Python offline ranker] --> DB
+  API -. cache .-> Redis
+  DB -. outbox .-> Relay[Spring relay]
+  Relay -.-> Kafka
+  Kafka -. receipts .-> DB
+  API -. OTLP .-> Collector
+  Collector --> Prometheus
+  Collector --> Jaeger
+  Grafana --> Prometheus
+  Grafana --> Jaeger
+```
+
+The offline ranker selected collaborative filtering on validation data. On the MovieLens time-based test split, its NDCG@10 was 0.2467 versus 0.2070 for popularity. These are offline results for the full ranker. The serving graph is bounded, and the hybrid arm is experimental.
 
 ## Layout and design
 
@@ -16,7 +38,7 @@ Movie IDs are source IDs. Genre membership and ratings have composite keys. Reve
 
 ## Local setup
 
-Install JDK 21, Maven 3.9 and Docker with Compose v2. Run in PowerShell from the repository root. Compose reads environment variables. For persistent settings copy .env.example to .env and fill in a random password before the first start. Keep that file private. The host JVM needs the same variables exported.
+Install JDK 21, Maven 3.9, Node 24, Python 3.12 and Docker with Compose v2. Run in PowerShell from the repository root. Compose reads environment variables. For persistent settings copy .env.example to .env and fill in a random password before the first start. Keep that file private. The host JVM needs the same variables exported.
 
 ```powershell
 Copy-Item .env.example .env -NoClobber
@@ -27,19 +49,22 @@ Get-Content .env | ForEach-Object {
 }
 docker compose up -d --wait
 Set-Location backend
-mvn -B clean verify
+npm --prefix ../frontend ci
+npm --prefix ../frontend run build
+mvn -B -Plocal-ui clean verify
 java -jar target/discoveriq-0.1.0.jar --spring.main.web-application-type=none --movielens.enabled=true
 Set-Location ../recommendations
-# Use a Python 3.12 virtual environment with the same database environment variables
-python -m pip install -r requirements.txt
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r semantic.txt
 python -m discoveriq.publish
 Set-Location ../backend
 java -jar target/discoveriq-0.1.0.jar
 ```
 
-With Node 24 installed, open a second terminal at the repository root and run `cd frontend`, `npm ci`, then `npm run dev`. Open [DiscoverIQ](http://127.0.0.1:5173). See the [frontend guide](frontend/README.md) for model refresh, feedback rules and browser tests. Keep the local servers private.
+Open [DiscoverIQ](http://127.0.0.1:8080). For [natural-language search](docs/search.md), open a second terminal with the same database environment, change to recommendations and run `.\.venv\Scripts\python.exe -m uvicorn discoveriq.semantic:app --port 8001 --no-access-log`. For frontend development, use `npm run dev` inside frontend. See the [frontend guide](frontend/README.md) for model refresh, feedback rules and browser tests. Keep the local servers private.
 
-In Bash export the same variables with `set -a && source .env && set +a`, then use the commands above starting at Docker, replacing Set-Location with cd. Reuse the original password for an existing volume. Stop Java with Ctrl+C and run `docker compose down` from the root to retain data. Without Docker, provide PostgreSQL 17 on localhost with databases discoveriq and discoveriq_test owned by POSTGRES_USER. Set DB_PORT if needed. Flyway migrates each database on startup. Tests roll back their fixtures.
+In Bash export the same variables with `set -a && source .env && set +a`, then use the commands above starting at Docker, replacing Set-Location with cd and the activation command with `source .venv/bin/activate`. Reuse the original password for an existing volume. Stop Java with Ctrl+C and run `docker compose down` from the root to retain data. Without Docker, provide PostgreSQL 17 on localhost with databases discoveriq and discoveriq_test owned by POSTGRES_USER. Set DB_PORT if needed. Flyway migrates each database on startup. Tests roll back their fixtures.
 
 ## Data and permissions
 
@@ -47,11 +72,11 @@ Review the [MovieLens 1M terms](https://files.grouplens.org/datasets/movielens/m
 
 The one-shot command downloads the [official archive](https://grouplens.org/datasets/movielens/1m/) into backend/data/ml-1m.zip and verifies SHA-256 before processing. If TLS fails, obtain the archive through a trusted connection and place it there or supply `--movielens.archive=/path/to/ml-1m.zip`. Do not disable certificate checks. A checksum error requires replacing the cached file.
 
-The importer stages Latin-1 records in temporary tables under a transaction lock, checks row counts and inserts missing keys. It discards user demographics. Repeat the import command to check that the log reports zero new ratings. Expect 3,883 movies, 6,040 source users and 1,000,209 source ratings plus demo user 10001. Existing rows are preserved, so rerunning does not repair modified records.
+The importer stages Latin-1 records in temporary tables under a transaction lock, checks row counts and inserts missing keys. It discards user demographics. Repeat the import command to check that the log reports zero new ratings. Expect 3,883 movies, 6,040 source users and 1,000,209 source ratings plus demo users 10001 and 10002. Existing rows are preserved, so rerunning does not repair modified records.
 
 ## HTTP examples
 
-Run in another PowerShell window. Pages start at 0, size defaults to 20 and caps at 100. Title matches a case-insensitive substring and genre matches a whole genre ignoring case. Only demo user 10001 accepts writes. PUT replaces the score from 1 to 5.
+Run in another PowerShell window. Pages start at 0, size defaults to 20 and caps at 100. Title matches a case-insensitive substring and genre matches a whole genre ignoring case. Only demo users 10001 and 10002 accept writes. PUT replaces the score from 1 to 5.
 
 ```powershell
 $api = 'http://127.0.0.1:8080/api'
@@ -63,13 +88,13 @@ Invoke-RestMethod "$api/users/10001/ratings/1" -Method Put -ContentType applicat
 Invoke-RestMethod "$api/users/10001/ratings"
 ```
 
-## Roadmap
+## Implementation milestones
 
 1. Catalog, ingestion, REST and baseline CI
 2. Offline ranking baselines, collaborative filtering and evaluation
 3. React, TypeScript and Vite discovery interface and interactions
-4. Kafka interaction events and Redis caching
-5. Semantic retrieval with embeddings and pgvector
-6. Experiments and analytics
-7. OpenTelemetry, Grafana, expanded tests and k6
-8. AWS deployment, benchmarks and documentation
+4. [Kafka interaction events and Redis caching](docs/stream.md)
+5. [Semantic retrieval with embeddings and pgvector](docs/search.md)
+6. [Experiments and analytics](docs/experiments.md)
+7. [OpenTelemetry, Grafana, expanded tests and k6](docs/observability.md)
+8. [Local deployment](docs/local.md), [benchmarks](performance/README.md) and documentation

@@ -19,7 +19,17 @@ jobs:
       - name: Generate disposable database password
         run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
       - run: docker compose --profile stream --profile monitor up -d --wait
-      - run: mvn -B -f backend/pom.xml clean verify
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build React application
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - run: mvn -B -f backend/pom.xml -Plocal-ui clean verify
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -33,16 +43,6 @@ jobs:
           python -m pip install -r semantic.txt
           python -m unittest discover -s tests -v
           REQUIRE_PGVECTOR=1 python -m unittest discover -s integration -v
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Build React application
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
       - name: Test discovery in Chrome with synthetic data
         env:
           POSTGRES_DB: discoveriq_test
@@ -58,6 +58,7 @@ jobs:
           pid=$!
           trap 'kill "$pid"' EXIT
           curl --retry 20 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:18872/api/genres
+          curl -fsS http://127.0.0.1:18872/ | grep 'id="root"'
           npm --prefix frontend test
           for i in {1..30}; do
             count=$(docker compose exec -T db psql -U "$POSTGRES_USER" -d discoveriq_test -Atc 'select count(*) from processed_events')
