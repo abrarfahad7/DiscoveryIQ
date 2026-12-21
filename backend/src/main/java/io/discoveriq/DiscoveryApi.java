@@ -36,10 +36,12 @@ class DiscoveryApi {
             where demo and id=?
             """).param(userId).query(String.class).optional()
             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Unknown demo user"));
-        return cache.get("diq:feed:" + revision + ":" + limit, () -> rank(userId, limit));
+        var variant = ExperimentApi.variant(userId);
+        return cache.get("diq:feed:" + ExperimentApi.NAME + ":" + variant + ":" + revision + ":" + limit,
+                () -> rank(userId, limit, variant.equals("hybrid")));
     }
 
-    private List<Pick> rank(int userId, int limit) {
+    private List<Pick> rank(int userId, int limit, boolean hybrid) {
         return picks(db.sql("""
             with history as (
                 select movie_id, coalesce(dismissed,false) as hidden,
@@ -52,7 +54,7 @@ class DiscoveryApi {
                 where h.positive and not h.hidden
                 union all
                 select n.candidate, n.weight*0.15 from content_neighbors n join history h on n.seed=h.movie_id
-                where h.positive and not h.hidden
+                where :hybrid and h.positive and not h.hidden
             ), scores as (
                 select candidate, sum(weight::double precision) as relevance
                 from edges group by candidate
@@ -67,7 +69,7 @@ class DiscoveryApi {
             left join votes v on v.movie_id=c.id
             where not exists(select from history where movie_id=c.id)
             order by s.relevance desc nulls last, v.votes desc nulls last, c.id limit :limit
-            """).param("uid", userId).param("limit", limit));
+            """).param("uid", userId).param("hybrid", hybrid).param("limit", limit));
     }
 
     @GetMapping("/movies/{id}/similar")

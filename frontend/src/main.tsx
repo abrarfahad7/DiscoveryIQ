@@ -15,9 +15,11 @@ import {
   Undo2,
   Clapperboard,
 } from "lucide-react";
-import { title, useQuery, user, year } from "./api";
+import { useImpressions } from "./useImpressions";
+import { title, useQuery, user, year, profile } from "./api";
 import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
+import { Experiment } from "./Experiment";
 import { Art } from "./Art";
 import "@fontsource-variable/dm-sans";
 import "@fontsource/dm-serif-display/400.css";
@@ -109,12 +111,19 @@ function App() {
     );
   }
 
-  function card(m: Movie) {
+  const track = useImpressions(
+    view === "Discover" ? feed.data : undefined,
+    slide,
+  );
+  function card(m: Movie, discovery = false) {
     return (
-      <article key={m.id}>
+      <article key={m.id} data-pick={discovery ? m.id : undefined}>
         <button
           className="cover"
-          onClick={() => open(m)}
+          onClick={() => {
+            if (discovery) track(m);
+            open(m);
+          }}
           aria-label={"Details: " + title(m)}
         >
           <div className="poster">
@@ -203,14 +212,14 @@ function App() {
               }}
             />
           </label>
-          <span className="avatar" title="Demo profile 10001">
-            D
+          <span className="avatar" title={"Demo profile " + profile}>
+            {profile === 10001 ? "D1" : "D2"}
           </span>
         </div>
       </header>
       <main className="wrap">
         {view === "Discover" && hero && (
-          <section className="hero">
+          <section className="hero" data-pick={hero.id}>
             <Art movie={hero} wide />
             <div className="feature">
               <div className="eyebrow">
@@ -226,7 +235,13 @@ function App() {
                   .join("  ·  ")}
               </p>
               <div className="actions">
-                <button className="primary" onClick={() => open(hero)}>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    track(hero);
+                    open(hero);
+                  }}
+                >
                   View details <ArrowRight size={18} />
                 </button>
                 {save(hero, true)}
@@ -314,6 +329,15 @@ function App() {
             space”. Matches use titles and genres.
           </p>
         )}
+        {view === "My library" && <Experiment />}
+        {view === "My library" && (
+          <p className="sub">
+            Demo profile {profile} ·{" "}
+            <a href={profile === 10001 ? "/?profile=10002" : "/"}>
+              Switch demo profile
+            </a>
+          </p>
+        )}
         {view === "My library" && (
           <div className="tabs">
             {filters.map((f) => (
@@ -363,7 +387,9 @@ function App() {
             </button>
           </div>
         ) : (
-          <section className="grid">{movies.map(card)}</section>
+          <section className="grid">
+            {movies.map((m) => card(m, view === "Discover"))}
+          </section>
         )}
         {view === "Explore" && search.data && search.data.total > 24 && (
           <div className="pager">
@@ -486,7 +512,7 @@ function App() {
             ) : !similar.data ? (
               <p>Loading…</p>
             ) : similar.data.length ? (
-              <div className="grid">{similar.data.map(card)}</div>
+              <div className="grid">{similar.data.map((m) => card(m))}</div>
             ) : (
               <p>No similar movies yet.</p>
             )}

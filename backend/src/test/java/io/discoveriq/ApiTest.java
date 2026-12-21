@@ -23,6 +23,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiTest {
     @Autowired MockMvc api;
 
+    @Test
+    void deduplicatesDelayedImpressionsAndKeepsClick() throws Exception {
+        for (boolean clicked : new boolean[]{false, true, false}) {
+            api.perform(put("/api/users/10001/impressions").contentType("application/json")
+                .content("""
+                    {"requestId":"52ba5403-7399-41dd-937d-e4b4c5498443","movieId":1,"clicked":%s}
+                    """.formatted(clicked))).andExpect(status().isOk());
+        }
+        api.perform(get("/api/experiments/hybrid-v1")).andExpect(jsonPath("$[0].views").value(1))
+            .andExpect(jsonPath("$[0].clicks").value(1)).andExpect(jsonPath("$[0].ctr").value(1.0));
+        api.perform(get("/api/experiments/hybrid-v1?days=0")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void onlyHybridUsesContentEdges() throws Exception {
+        db.update("insert into content_neighbors values (1,3,0.8)");
+        db.update("insert into preferences(user_id,movie_id,liked) values (10001,1,true),(10002,1,true)");
+        api.perform(get("/api/users/10001/recommendations")).andExpect(jsonPath("$[0].id").value(3));
+        api.perform(get("/api/users/10002/recommendations")).andExpect(jsonPath("$[0].id").value(2));
+        api.perform(get("/api/analytics/delivery")).andExpect(jsonPath("$.pending").value(2));
+    }
+
     private void preference(int id, boolean like, boolean save, boolean hide) throws Exception {
         api.perform(put("/api/users/10001/preferences/" + id).contentType("application/json")
                 .content("{\"liked\":" + like + ",\"saved\":" + save + ",\"dismissed\":" + hide + "}"))

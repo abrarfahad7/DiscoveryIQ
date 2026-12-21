@@ -45,6 +45,8 @@ test("feedback persists, reranks, hides and restores", async ({ page }) => {
   await page.reload();
   await button("My library").click();
   await expect(button("Details: Cinema 1")).toBeVisible();
+  await page.locator("summary").click();
+  await expect(page.locator(".experiment")).toContainText("hybrid");
   await button("Rated").click();
   await button("Details: Cinema 1").click();
   await expect(button("Rate 5")).toHaveAttribute("aria-pressed", "true");
