@@ -1,5 +1,5 @@
 # Windows user installation. See docs/local.md for prerequisites.
-param([ValidateSet('Start','Stop','Status')][string]$Action='Start')
+param([ValidateSet('Start','Stop','Status','ConfigureTMDB')][string]$Action='Start')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $homeDir = Join-Path $env:LOCALAPPDATA 'DiscoverIQ'
@@ -57,6 +57,23 @@ if ($Action -eq 'Stop') {
     if ($LASTEXITCODE -eq 0) { pg_ctl -D $pg -m fast stop }
     return
 }
+$tokenFile = Join-Path $homeDir 'tmdb.dpapi'
+if ($Action -eq 'ConfigureTMDB') {
+    $secret = Read-Host 'Paste the TMDB API Read Access Token (input hidden)' -AsSecureString
+    if ($secret.Length -eq 0) { throw 'No token provided.' }
+    $headers = @{Authorization='Bearer ' + ([PSCredential]::new('tmdb',$secret)).GetNetworkCredential().Password.Trim()}
+    try {
+        $check = Invoke-RestMethod -Uri 'https://api.themoviedb.org/3/authentication' -Headers $headers -TimeoutSec 12
+        if (!$check.success) { throw 'Token rejected.' }
+    } catch {
+        throw 'Could not validate the token. Check the API Read Access Token and your connection. No changes saved.'
+    } finally {
+        $headers.Clear()
+    }
+    $secret | ConvertFrom-SecureString | Set-Content -LiteralPath $tokenFile
+    Stop-LocalComponent 'web' '*-jar app.jar --server.port=5173*'
+    Start-Sleep -Seconds 2
+}
 $env:POSTGRES_PASSWORD = Get-Content "$homeDir\pgpass-local"
 try {
     pg_ctl -D $pg status | Out-Null
@@ -65,7 +82,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL failed to start' }
     }
     if (!(Test-Endpoint "$api/api/genres")) {
+        if (Test-Path $tokenFile) {
+            $secure = Get-Content -LiteralPath $tokenFile | ConvertTo-SecureString
+            $env:TMDB_READ_TOKEN = ([PSCredential]::new('tmdb',$secure)).GetNetworkCredential().Password.Trim()
+        }
         $web = Start-Process java -WindowStyle Hidden -WorkingDirectory $homeDir -ArgumentList '-jar','app.jar','--server.port=5173' -PassThru -RedirectStandardOutput "$homeDir\web.log" -RedirectStandardError "$homeDir\web.err"
+        Remove-Item Env:TMDB_READ_TOKEN -ErrorAction SilentlyContinue
         $web.Id | Set-Content "$homeDir\web.pid"
         if (!(Wait-Endpoint "$api/api/genres" 45)) { throw "Check $homeDir\web.log" }
     }
@@ -77,5 +99,6 @@ try {
     }
     Write-Host 'Semantic search ready'
 } finally {
+    Remove-Item Env:TMDB_READ_TOKEN -ErrorAction SilentlyContinue
     Remove-Item Env:POSTGRES_PASSWORD -ErrorAction SilentlyContinue
 }

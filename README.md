@@ -24,6 +24,10 @@ flowchart LR
 
 The offline ranker selected collaborative filtering on validation data. On the MovieLens time-based test split, its NDCG@10 was 0.2467 versus 0.2070 for popularity. These are offline results for the full ranker. The serving graph is bounded, and the hybrid arm is experimental.
 
+## Movie details
+
+[Connect TMDB](docs/tmdb.md) for posters, backdrops, descriptions, cast, trailer links and TMDB audience scores. The provider is optional. MovieLens community averages and personal ratings work locally without a token.
+
 ## Layout and design
 
 - `backend/` contains the Java 21 Maven application, Flyway migrations and tests.

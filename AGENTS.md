@@ -1,5 +1,7 @@
 # DiscoverIQ contributor instructions
 
+Phase 9 adds optional TMDB enrichment. Keep the token server-side, maintain attribution and fallback artwork, and use only synthetic API responses in tests.
+
 Phases 4–8 are approved. Phase 8 is local only. Do not provision cloud hosting or publish a live environment. Build frontend/dist before packaging Spring with -Plocal-ui. Keep the personal PostgreSQL cluster outside the repository and preserve existing feedback. Keep optional service profiles independently switchable. Test each integration with synthetic data in CI.
 
 - Keep the Java 21 Spring Boot application as one deployment. Group related use cases together. Introduce services, queues, caches or vector storage only with an approved milestone and a documented reason.

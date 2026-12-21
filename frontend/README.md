@@ -2,7 +2,7 @@
 
 Follow the [root setup](../README.md) for PostgreSQL, Java 21 and the Python 3.12 publisher. Install Node 24 and run `npm ci`, then `npm run dev` here. Open http://127.0.0.1:5173. Vite proxies /api to Spring on 127.0.0.1:8080. Set API_ORIGIN before startup to override that destination. Keep database credentials out of browser variables. Switch between local profiles 10001 and 10002 from My library. See [experiment rules](../docs/experiments.md) and [semantic search](../docs/search.md). There is no authentication.
 
-Use Discover for a rotating selection of the first five picks and a grid of remaining picks. Explore supports natural language, literal title searches, a genre filter and pages of 24. Open a movie to rate, like, save, hide or follow related titles. My library groups saved, liked, rated and hidden movies. Open a hidden title to restore it. The artwork consists of reusable, original illustrations. MovieLens contains no poster images.
+Use Discover for a rotating selection of the first five picks and a grid of remaining picks. Explore supports natural language, literal title searches, a genre filter and pages of 24. Open a movie to rate, like, save, hide or follow related titles. My library groups saved, liked, rated and hidden movies. Open a hidden title to restore it. [TMDB](../docs/tmdb.md) supplies optional posters and backdrops. Original illustrations remain available when an image cannot be loaded.
 
 ## Serving model
 

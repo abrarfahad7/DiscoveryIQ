@@ -161,6 +161,63 @@ main {
   height: 100%;
   display: block;
 }
+.mediaAnchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+img.art {
+  object-fit: cover;
+}
+.score {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #101827ef;
+  color: #ffe398;
+  font-size: 13px;
+}
+.scores {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.extras p {
+  line-height: 1.65;
+  max-width: 75ch;
+}
+.extras a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+}
+.extras a.action {
+  color: inherit;
+}
+.extras ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 16px;
+}
+.extras small {
+  display: block;
+}
+.credits {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 13px;
+  color: #505764;
+  margin-top: 48px;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
 .hero > .art {
   width: 63%;
   left: auto;
@@ -304,7 +361,7 @@ article {
   text-align: left;
 }
 .poster {
-  aspect-ratio: 246/320;
+  aspect-ratio: 2/3;
   position: relative;
   overflow: hidden;
   border-radius: 14px;

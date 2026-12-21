@@ -20,7 +20,13 @@ import { title, useQuery, user, year, profile } from "./api";
 import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
 import { Experiment } from "./Experiment";
-import { Art } from "./Art";
+import {
+  Artwork,
+  Credits,
+  Scores,
+  MovieExtras,
+  type MediaResult,
+} from "./Media";
 import "@fontsource-variable/dm-sans";
 import "@fontsource/dm-serif-display/400.css";
 import "./styles.css";
@@ -40,6 +46,10 @@ function App() {
   const [revision, refresh] = useState(0);
   const [slide, setSlide] = useState(0);
   const [active, open] = useState<Movie>();
+  const enabled = useQuery<boolean>("/tmdb/enabled").data === true;
+  const details = useQuery<MediaResult>(
+    active ? "/movies/" + active.id + "/media?full=true" : "",
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const { entries, busy, error, notice, state, change } = useLibrary(
     () => {
@@ -127,7 +137,7 @@ function App() {
           aria-label={"Details: " + title(m)}
         >
           <div className="poster">
-            <Art movie={m} />
+            <Artwork movie={m} enabled={enabled} />
           </div>
           <strong>{title(m)}</strong>
           <small>{[year(m), m.genres[0]].filter(Boolean).join("  ·  ")}</small>
@@ -220,7 +230,7 @@ function App() {
       <main className="wrap">
         {view === "Discover" && hero && (
           <section className="hero" data-pick={hero.id}>
-            <Art movie={hero} wide />
+            <Artwork movie={hero} enabled={enabled} wide />
             <div className="feature">
               <div className="eyebrow">
                 <Sparkles size={16} />
@@ -414,6 +424,7 @@ function App() {
             </button>
           </div>
         )}
+        {enabled && <Credits />}
       </main>
       {!active && feedback}
       <dialog
@@ -435,12 +446,17 @@ function App() {
             </button>
             <div className="info">
               <div className="poster">
-                <Art movie={active} />
+                <Artwork
+                  movie={active}
+                  enabled={enabled}
+                  detail={details.data}
+                />
               </div>
               <div>
                 <small>{year(active)}</small>
                 <h2 id="movie-title">{title(active)}</h2>
                 <p>{active.genres.join(" · ")}</p>
+                <Scores data={details.data} />
                 <div className="stars" aria-label="Your rating">
                   {[1, 2, 3, 4, 5].map((score) => (
                     <button
@@ -506,6 +522,11 @@ function App() {
                 </div>
               </div>
             </div>
+            {details.error ? (
+              <p>Movie details are unavailable.</p>
+            ) : (
+              <MovieExtras enabled={enabled} data={details.data} />
+            )}
             <h3>More like this</h3>
             {similar.error ? (
               <p>Could not load similar titles.</p>
