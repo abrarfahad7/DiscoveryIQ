@@ -1,0 +1,67 @@
+package io.discoveriq;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties="spring.datasource.url=jdbc:postgresql://localhost:${DB_PORT:5432}/discoveriq_test")
+@AutoConfigureMockMvc
+@Transactional
+@Sql(statements={
+    "insert into movies values (1,'Red Sky'), (2,'Blue Sky'), (3,'Blue Sea')",
+    "insert into genres values ('Drama'), ('Action')",
+    "insert into movie_genres values (1,'Drama'), (2,'Action'), (3,'Drama')",
+    "insert into users(id) values (1),(2)",
+    "insert into ratings(user_id,movie_id,score) values (1,1,5),(1,2,3),(2,2,3)"
+})
+class ApiTest {
+    @Autowired MockMvc api;
+
+    @Test
+    void combinesFiltersAndPaginates() throws Exception {
+        api.perform(get("/api/movies?title=BLUE&genre=drama"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(3))
+            .andExpect(jsonPath("$.total").value(1));
+        api.perform(get("/api/movies?size=1&page=1"))
+            .andExpect(jsonPath("$.items[0].id").value(2)).andExpect(jsonPath("$.total").value(3));
+    }
+
+    @Test
+    void returnsDetailsAndRanksByCount() throws Exception {
+        api.perform(get("/api/movies/1")).andExpect(jsonPath("$.genres[0]").value("Drama"));
+        api.perform(get("/api/movies/popular?limit=1"))
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(2));
+    }
+
+    @Test
+    void replacesDemoScore() throws Exception {
+        for (int score : new int[]{2, 5, 5}) {
+            api.perform(put("/api/users/10001/ratings/1").contentType("application/json")
+                .content("{\"score\":" + score + "}")).andExpect(status().isOk());
+        }
+        api.perform(get("/api/users/10001/ratings"))
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].score").value(5));
+    }
+
+    @Test
+    void protectsImportedRatings() throws Exception {
+        api.perform(put("/api/users/1/ratings/1").contentType("application/json")
+                .content("{\"score\":2}")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reportsValidationAndMissingResources() throws Exception {
+        api.perform(get("/api/movies/99")).andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.status").value(404));
+        api.perform(get("/api/movies?size=101")).andExpect(status().isBadRequest());
+        api.perform(put("/api/users/10001/ratings/1").contentType("application/json")
+            .content("{\"score\":6}")).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.status").value(400));
+    }
+}
