@@ -1,4 +1,4 @@
-name: Backend
+name: Backend and recommendations
 on: [push, pull_request]
 permissions:
   contents: read
@@ -20,5 +20,18 @@ jobs:
         run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
       - run: docker compose up -d --wait
       - run: mvn -B -f backend/pom.xml clean verify
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: recommendations/requirements.txt
+      - name: Verify rankings and PostgreSQL snapshot
+        working-directory: recommendations
+        env:
+          POSTGRES_DB: discoveriq_test
+        run: |
+          python -m pip install -r requirements.txt
+          python -m unittest discover -s tests -v
+          python -m unittest discover -s integration -v
       - if: always()
         run: docker compose down -v
