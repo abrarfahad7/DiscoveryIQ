@@ -58,7 +58,38 @@ if ($Action -eq 'Stop') {
     return
 }
 $tokenFile = Join-Path $homeDir 'tmdb.dpapi'
+function Protect-LocalToken([Security.SecureString]$Value) {
+    $bytes = [Text.Encoding]::Unicode.GetBytes(([PSCredential]::new('tmdb',$Value)).GetNetworkCredential().Password)
+    try {
+        $cipher = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, 'CurrentUser')
+        return [BitConverter]::ToString($cipher).Replace('-', '').ToLowerInvariant()
+    } finally {
+        [Array]::Clear($bytes, 0, $bytes.Length)
+    }
+}
+
+function Unprotect-LocalToken([string]$Hex) {
+    if ($Hex -notmatch '^(?:[0-9a-f]{2})+$') { throw 'Invalid credential file. Run ConfigureTMDB again.' }
+    $cipher = [byte[]]::new($Hex.Length / 2)
+    for ($i = 0; $i -lt $cipher.Length; $i++) {
+        $cipher[$i] = [Convert]::ToByte($Hex.Substring(2 * $i, 2), 16)
+    }
+    $bytes = [Security.Cryptography.ProtectedData]::Unprotect($cipher, $null, 'CurrentUser')
+    try { return [Text.Encoding]::Unicode.GetString($bytes).Trim() }
+    finally { [Array]::Clear($bytes, 0, $bytes.Length) }
+}
+
+if ($Action -eq 'ConfigureTMDB' -or (Test-Path $tokenFile)) {
+    if ($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security }
+    else { Add-Type -AssemblyName System.Security.Cryptography.ProtectedData }
+}
 if ($Action -eq 'ConfigureTMDB') {
+    # Check user-scoped encryption before requesting a real credential.
+    $probe = [Security.SecureString]::new()
+    $probe.AppendChar('x')
+    if ((Unprotect-LocalToken (Protect-LocalToken $probe)) -ne 'x') {
+        throw 'Windows credential encryption is unavailable.'
+    }
     $secret = Read-Host 'Paste the TMDB API Read Access Token (input hidden)' -AsSecureString
     if ($secret.Length -eq 0) { throw 'No token provided.' }
     $headers = @{Authorization='Bearer ' + ([PSCredential]::new('tmdb',$secret)).GetNetworkCredential().Password.Trim()}
@@ -70,7 +101,10 @@ if ($Action -eq 'ConfigureTMDB') {
     } finally {
         $headers.Clear()
     }
-    $secret | ConvertFrom-SecureString | Set-Content -LiteralPath $tokenFile
+    $encrypted = Protect-LocalToken $secret
+    $secret.Dispose()
+    Set-Content -LiteralPath $tokenFile -Value $encrypted -Encoding ASCII
+    $null = Unprotect-LocalToken (Get-Content -LiteralPath $tokenFile)
     Stop-LocalComponent 'web' '*-jar app.jar --server.port=5173*'
     Start-Sleep -Seconds 2
 }
@@ -83,8 +117,7 @@ try {
     }
     if (!(Test-Endpoint "$api/api/genres")) {
         if (Test-Path $tokenFile) {
-            $secure = Get-Content -LiteralPath $tokenFile | ConvertTo-SecureString
-            $env:TMDB_READ_TOKEN = ([PSCredential]::new('tmdb',$secure)).GetNetworkCredential().Password.Trim()
+            $env:TMDB_READ_TOKEN = Unprotect-LocalToken (Get-Content -LiteralPath $tokenFile)
         }
         $web = Start-Process java -WindowStyle Hidden -WorkingDirectory $homeDir -ArgumentList '-jar','app.jar','--server.port=5173' -PassThru -RedirectStandardOutput "$homeDir\web.log" -RedirectStandardError "$homeDir\web.err"
         Remove-Item Env:TMDB_READ_TOKEN -ErrorAction SilentlyContinue
