@@ -7,6 +7,7 @@ import psycopg
 from psycopg import sql
 
 from discoveriq.data import load
+from discoveriq.publish import publish
 
 
 class SnapshotTest(unittest.TestCase):
@@ -27,6 +28,8 @@ class SnapshotTest(unittest.TestCase):
                     create table catalog as select * from public.catalog with no data;
                     create table users as select * from public.users with no data;
                     create table ratings as select * from public.ratings with no data;
+                    create table neighbors as select * from public.neighbors with no data;
+                    create table movie_stats as select * from public.movie_stats with no data;
                     insert into catalog values (99,'Sky',array['Drama']), (5,'Sea',array['Comedy']);
                     insert into users values (6,false), (7,true);
                     insert into ratings values
@@ -42,5 +45,11 @@ class SnapshotTest(unittest.TestCase):
                     [6, 1, 4, 10000000], [6, 0, 2, 20000000],
                 ])
                 self.assertEqual(demo.events[-1].tolist(), [7, 0, 5, 30000000])
+                db.execute("update ratings set score=4 where user_id=6")
+                with patch.dict(os.environ, PGOPTIONS=f"-c search_path={schema}"):
+                    self.assertEqual(publish(load()), 2)
+                    self.assertEqual(publish(load()), 2)
+                self.assertEqual(db.execute("select sum(votes) from movie_stats").fetchone()[0], 2)
+                self.assertEqual(db.execute("select count(*) from neighbors").fetchone()[0], 2)
             finally:
                 db.execute(sql.SQL("drop schema {} cascade").format(namespace))

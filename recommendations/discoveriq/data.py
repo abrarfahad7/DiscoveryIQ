@@ -14,12 +14,16 @@ class Snapshot:
     events: np.ndarray
 
 
-def load(include_demo=False):
-    with psycopg.connect(
+def connect():
+    return psycopg.connect(
         host="localhost", port=int(os.getenv("DB_PORT", "5432")),
         dbname=os.getenv("POSTGRES_DB", "discoveriq"),
         user=os.environ["POSTGRES_USER"], password=os.environ["POSTGRES_PASSWORD"],
-    ) as db:
+    )
+
+
+def load(include_demo=False):
+    with connect() as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         movies = db.execute("SELECT id, title, genres FROM catalog ORDER BY id").fetchall()
         with db.cursor(name="ratings_snapshot") as cursor:

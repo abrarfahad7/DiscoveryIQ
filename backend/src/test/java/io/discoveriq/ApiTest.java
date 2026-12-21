@@ -23,6 +23,53 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiTest {
     @Autowired MockMvc api;
 
+    private void preference(int id, boolean like, boolean save, boolean hide) throws Exception {
+        api.perform(put("/api/users/10001/preferences/" + id).contentType("application/json")
+                .content("{\"liked\":" + like + ",\"saved\":" + save + ",\"dismissed\":" + hide + "}"))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void popularityAndGenreFallbackWithoutModel() throws Exception {
+        api.perform(get("/api/users/10001/recommendations")).andExpect(jsonPath("$[0].id").value(2))
+            .andExpect(jsonPath("$[0].personalized").value(false));
+        api.perform(get("/api/movies/1/similar")).andExpect(jsonPath("$[0].id").value(3));
+        api.perform(get("/api/genres")).andExpect(jsonPath("$[0]").value("Action"));
+    }
+
+    @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+
+    @Test
+    void feedbackUpdatesRankingAndRestoresDismissals() throws Exception {
+        db.update("insert into movie_stats values (1,1),(2,2),(3,0)");
+        db.update("insert into neighbors values (1,3,0.8)");
+        String feed = "/api/users/10001/recommendations";
+        preference(1, false, true, false);
+        api.perform(get(feed)).andExpect(jsonPath("$[0].id").value(2));
+        preference(1, true, true, false);
+        api.perform(get(feed)).andExpect(jsonPath("$[0].id").value(3))
+            .andExpect(jsonPath("$[0].personalized").value(true)).andExpect(jsonPath("$.length()").value(2));
+        api.perform(get("/api/movies/1/similar")).andExpect(jsonPath("$[0].id").value(3));
+        preference(3, false, false, true);
+        api.perform(get(feed)).andExpect(jsonPath("$.length()").value(1));
+        preference(3, false, false, false);
+        preference(1, false, true, false);
+        api.perform(put("/api/users/10001/ratings/1").contentType("application/json")
+            .content("{\"score\":5}")).andExpect(status().isOk());
+        api.perform(get(feed)).andExpect(jsonPath("$[0].id").value(3));
+        api.perform(get("/api/users/10001/preferences")).andExpect(jsonPath("$[0].saved").value(true))
+            .andExpect(jsonPath("$[0].score").value(5)).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void rejectsMissingFieldsImportedUsersAndInvalidLimits() throws Exception {
+        api.perform(put("/api/users/10001/preferences/1").contentType("application/json")
+            .content("{}")).andExpect(status().isBadRequest());
+        api.perform(put("/api/users/1/preferences/1").contentType("application/json")
+            .content("{\"liked\":true,\"saved\":false,\"dismissed\":false}")).andExpect(status().isNotFound());
+        api.perform(get("/api/users/10001/recommendations?limit=0")).andExpect(status().isBadRequest());
+    }
+
     @Test
     void combinesFiltersAndPaginates() throws Exception {
         api.perform(get("/api/movies?title=BLUE&genre=drama"))
