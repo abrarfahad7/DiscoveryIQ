@@ -1,10 +1,11 @@
 # DiscoverIQ
 
-Personal movie discovery and recommendation research. Phase 1 provides a searchable catalog and explicit ratings. Personalization and natural-language search are future work.
+Personal movie discovery and recommendation research. The REST API supports catalog searches and ratings. [Phase 2](recommendations/README.md) adds offline personalization, similar movie retrieval and chronological evaluation. Natural-language search is future work.
 
 ## Layout and design
 
 - `backend/` contains the Java 21 Maven application, Flyway migrations and tests.
+- `recommendations/` reads PostgreSQL snapshots with Python 3.12. See its [setup, commands and benchmark](recommendations/README.md).
 - `compose.yaml` and `infra/init.sql` provision PostgreSQL 17 and a separate test database.
 - `.github/workflows/ci.yml` builds and tests with synthetic fixtures on pushes and pull requests.
 

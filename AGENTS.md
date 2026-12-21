@@ -6,4 +6,4 @@
 - Run Maven clean verify from backend with a disposable discoveriq_test PostgreSQL database. Add focused unit tests and PostgreSQL integration cases for changed behavior, including invalid input. Never skip failures. For importer changes run twice and verify counts and preservation of demo ratings.
 - Keep credentials, datasets, derived user data, logs and employer material out of Git. Use synthetic test data. Follow GroupLens terms in README. Keep unauthenticated APIs local.
 - Update README for setup, API and architecture changes. Report actual test outcomes and limitations. Use scoped commits, preserve unrelated changes and never force-push.
-- Phase 2 requires explicit user approval.
+- Phase 2 is approved. Keep offline experiments under recommendations/. Run the Python unit and PostgreSQL integration commands in its README. Exclude demos from benchmarks, preserve time boundaries and select on validation only. Do not commit raw predictions or user histories.
