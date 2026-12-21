@@ -1,5 +1,7 @@
 # DiscoverIQ contributor instructions
 
+Phases 4–8 are approved sequentially. Never provision billable resources without approval. Keep optional service profiles independently switchable. Test each integration with synthetic data in CI.
+
 - Keep the Java 21 Spring Boot application as one deployment. Group related use cases together. Introduce services, queues, caches or vector storage only with an approved milestone and a documented reason.
 - Use immutable DTOs at the HTTP boundary, explicit validation, bounded pages, deterministic sorts and Problem Details errors. Use constructor injection and parameterized SQL. Keep multi-step changes transactional.
 - Append Flyway migrations under backend/src/main/resources/db/migration. Never edit a migration once shared. Explain indexes against actual query patterns.

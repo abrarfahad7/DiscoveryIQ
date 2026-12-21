@@ -18,7 +18,7 @@ jobs:
           cache-dependency-path: backend/pom.xml
       - name: Generate disposable database password
         run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-      - run: docker compose up -d --wait
+      - run: docker compose --profile stream up -d --wait
       - run: mvn -B -f backend/pom.xml clean verify
       - uses: actions/setup-python@v5
         with:
@@ -47,6 +47,8 @@ jobs:
         env:
           POSTGRES_DB: discoveriq_test
           CHROME_CHANNEL: chrome
+          CACHE_ENABLED: 'true'
+          EVENTS_ENABLED: 'true'
         run: |
           docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d discoveriq_test < frontend/tests/catalog.sql
           (cd recommendations && python -m discoveriq.publish)
@@ -55,5 +57,12 @@ jobs:
           trap 'kill "$pid"' EXIT
           curl --retry 20 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:18872/api/genres
           npm --prefix frontend test
+          for i in {1..30}; do
+            count=$(docker compose exec -T db psql -U "$POSTGRES_USER" -d discoveriq_test -Atc 'select count(*) from processed_events')
+            if [ "$count" -ge 5 ]; then break; fi
+            sleep 1
+          done
+          test "$count" -ge 5
+          docker compose exec -T redis redis-cli --scan --pattern 'diq:feed:*' | grep 'diq:feed:'
       - if: always()
-        run: docker compose down -v
+        run: docker compose --profile stream down -v

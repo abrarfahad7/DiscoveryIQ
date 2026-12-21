@@ -14,7 +14,10 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 class DiscoveryApi {
     private final JdbcClient db;
 
-    DiscoveryApi(JdbcClient db) {
+    private final FeedCache cache;
+
+    DiscoveryApi(JdbcClient db, FeedCache cache) {
+        this.cache = cache;
         this.db = db;
     }
 
@@ -28,10 +31,15 @@ class DiscoveryApi {
     @GetMapping("/users/{userId}/recommendations")
     List<Pick> feed(@PathVariable @Positive int userId,
                     @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit) {
-        if (!db.sql("select exists(select from users where demo and id=?)")
-                .param(userId).query(Boolean.class).single()) {
-            throw new ResponseStatusException(NOT_FOUND, "Unknown demo user");
-        }
+        String revision = db.sql("""
+            select concat(feedback_version, ':', version) from users cross join serving_revision
+            where demo and id=?
+            """).param(userId).query(String.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Unknown demo user"));
+        return cache.get("diq:feed:" + revision + ":" + limit, () -> rank(userId, limit));
+    }
+
+    private List<Pick> rank(int userId, int limit) {
         return picks(db.sql("""
             with history as (
                 select movie_id, coalesce(dismissed,false) as hidden,
