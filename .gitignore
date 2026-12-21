@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.zip
+*.dat
+*.dump
+data/
+target/
+.idea/
+.vscode/
+*.iml
+*.log
+node_modules/
+__pycache__/
