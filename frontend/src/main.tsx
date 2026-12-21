@@ -1,0 +1,468 @@
+import { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowRight,
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Heart,
+  Search,
+  Sparkles,
+  Star,
+  X,
+  EyeOff,
+  Undo2,
+  Clapperboard,
+} from "lucide-react";
+import { title, useQuery, user, year } from "./api";
+import type { Movie, Page } from "./api";
+import { useLibrary } from "./useLibrary";
+import { Art } from "./Art";
+import "@fontsource-variable/dm-sans";
+import "@fontsource/dm-serif-display/400.css";
+import "./styles.css";
+
+type View = "Discover" | "Explore" | "My library";
+const filters = ["Saved", "Liked", "Rated", "Hidden"] as const;
+type Filter = (typeof filters)[number];
+
+function App() {
+  const [view, setView] = useState<View>("Discover");
+  const [filter, setFilter] = useState<Filter>("Saved");
+  const [query, setQuery] = useState("");
+  const [term, setTerm] = useState("");
+  const [genre, setGenre] = useState("");
+  const [page, setPage] = useState(0);
+  const [revision, refresh] = useState(0);
+  const [slide, setSlide] = useState(0);
+  const [active, open] = useState<Movie>();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { entries, busy, error, notice, state, change } = useLibrary(
+    () => {
+      refresh((n) => n + 1);
+      setSlide(0);
+    },
+    () => open(undefined),
+  );
+  const feed = useQuery<Movie[]>(
+    view === "Discover" ? user + "/recommendations?limit=25" : "",
+    revision,
+  );
+  const genres = useQuery<string[]>("/genres", revision);
+  const search = useQuery<Page>(
+    view === "Explore"
+      ? "/movies?" +
+          new URLSearchParams({
+            title: term,
+            genre,
+            page: String(page),
+            size: "24",
+          })
+      : "",
+  );
+  const similar = useQuery<Movie[]>(
+    active ? "/movies/" + active.id + "/similar" : "",
+  );
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+  useEffect(() => {
+    if (active) {
+      dialog.current?.showModal();
+      dialog.current?.scrollTo(0, 0);
+    } else dialog.current?.close();
+  }, [active]);
+
+  function navigate(next: View) {
+    setView(next);
+    setQuery("");
+    setTerm("");
+    setGenre("");
+    setPage(0);
+    setSlide(0);
+    window.scrollTo(0, 0);
+  }
+
+  function save(m: Movie, large = false) {
+    const saved = state(m).saved;
+    return (
+      <button
+        className={large ? "action" : "pin"}
+        aria-label={(saved ? "Remove from saved: " : "Save: ") + title(m)}
+        aria-pressed={saved}
+        disabled={busy}
+        onClick={() =>
+          change(
+            m,
+            { saved: !saved },
+            saved ? "Removed from saved" : "Saved to your library",
+          )
+        }
+      >
+        <Bookmark size={18} fill={saved ? "currentColor" : "none"} />
+        {large && (saved ? "Saved" : "Save")}
+      </button>
+    );
+  }
+
+  function card(m: Movie) {
+    return (
+      <article key={m.id}>
+        <button
+          className="cover"
+          onClick={() => open(m)}
+          aria-label={"Details: " + title(m)}
+        >
+          <div className="poster">
+            <Art movie={m} />
+          </div>
+          <strong>{title(m)}</strong>
+          <small>{[year(m), m.genres[0]].filter(Boolean).join("  ·  ")}</small>
+        </button>
+        {save(m)}
+      </article>
+    );
+  }
+
+  const picks = feed.data ?? [];
+  const count = Math.min(5, picks.length);
+  const index = slide % Math.max(count, 1);
+  const hero = picks[index];
+  const personal = hero?.personalized;
+  const filtered = entries.filter(
+    (e) =>
+      ({ Saved: e.saved, Liked: e.liked, Rated: e.score, Hidden: e.dismissed })[
+        filter
+      ],
+  );
+  const movies =
+    view === "Discover"
+      ? picks.filter((m) => m.id !== hero?.id)
+      : view === "Explore"
+        ? search.data?.items
+        : filtered;
+  const current = active && state(active);
+  const feedback = (
+    <>
+      {error && (
+        <div role="alert">
+          {error} <button onClick={() => location.reload()}>Reload</button>
+        </div>
+      )}
+      {notice && <div role="status">{notice}</div>}
+    </>
+  );
+  const loading =
+    (view === "Discover" && !feed.data) ||
+    (view === "Explore" && !search.data) ||
+    (view === "My library" && busy && !entries.length);
+  const failed = feed.error || search.error || genres.error;
+
+  return (
+    <>
+      <header>
+        <div className="wrap bar">
+          <button className="brand" onClick={() => navigate("Discover")}>
+            <Clapperboard />
+            Discover<span>IQ</span>
+          </button>
+          <nav>
+            {(["Discover", "Explore", "My library"] as const).map((name) => (
+              <button
+                key={name}
+                aria-current={view === name ? "page" : undefined}
+                onClick={() => navigate(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </nav>
+          <label className="search">
+            <Search size={18} />
+            <input
+              type="search"
+              value={query}
+              maxLength={200}
+              placeholder="Search movies"
+              aria-label="Search movies"
+              onChange={(e) => {
+                setView("Explore");
+                setQuery(e.target.value);
+                setPage(0);
+                window.scrollTo(0, 0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  setView("Explore");
+                  setPage(0);
+                }
+              }}
+            />
+          </label>
+          <span className="avatar" title="Demo profile 10001">
+            D
+          </span>
+        </div>
+      </header>
+      <main className="wrap">
+        {view === "Discover" && hero && (
+          <section className="hero">
+            <Art movie={hero} wide />
+            <div className="feature">
+              <div className="eyebrow">
+                <Sparkles size={16} />
+                {personal ? "Picked for you" : "Popular now"}
+              </div>
+              <h1 className={title(hero).length > 28 ? "long" : ""}>
+                {title(hero)}
+              </h1>
+              <p>
+                {[year(hero), ...hero.genres.slice(0, 3)]
+                  .filter(Boolean)
+                  .join("  ·  ")}
+              </p>
+              <div className="actions">
+                <button className="primary" onClick={() => open(hero)}>
+                  View details <ArrowRight size={18} />
+                </button>
+                {save(hero, true)}
+              </div>
+            </div>
+            {count > 1 && (
+              <div className="slider">
+                <button
+                  aria-label="Previous pick"
+                  onClick={() => setSlide((index + count - 1) % count)}
+                >
+                  <ChevronLeft />
+                </button>
+                <span>
+                  {index + 1} / {count}
+                </span>
+                <button
+                  aria-label="Next pick"
+                  onClick={() => setSlide((index + 1) % count)}
+                >
+                  <ChevronRight />
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+        <div className="sectionTitle">
+          <h2>
+            {view === "Discover"
+              ? picks.some((m) => m.personalized)
+                ? "For you"
+                : "Popular picks"
+              : view === "Explore"
+                ? term
+                  ? "Search results"
+                  : "Explore movies"
+                : "My library"}
+          </h2>
+          {view === "Discover" && (
+            <button onClick={() => navigate("Explore")}>
+              Explore all <ArrowRight size={17} />
+            </button>
+          )}
+          {view === "Explore" && (
+            <select
+              aria-label="Genre"
+              value={genre}
+              onChange={(e) => {
+                setGenre(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All genres</option>
+              {genres.data?.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        {view === "My library" && (
+          <div className="tabs">
+            {filters.map((f) => (
+              <button
+                key={f}
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        )}
+        {view === "Discover" && hero && (
+          <p className="sub">
+            {picks.some((m) => m.personalized)
+              ? "Based on your likes and high ratings." +
+                (picks.some((m) => !m.personalized)
+                  ? " Popular picks fill out the list."
+                  : "")
+              : "Like a movie or rate it four stars or higher to personalize your picks."}
+          </p>
+        )}
+        {failed ? (
+          <p>
+            Could not load movies.{" "}
+            <button onClick={() => location.reload()}>Retry</button>
+          </p>
+        ) : loading ? (
+          <p>Loading movies…</p>
+        ) : !movies?.length ? (
+          <div className="empty">
+            <Compass />
+            <p>
+              {view === "My library"
+                ? "Nothing here yet."
+                : view === "Explore"
+                  ? "No matches. Try another title or genre."
+                  : hero
+                    ? ""
+                    : "No picks available yet."}
+            </p>
+            <button onClick={() => navigate("Explore")}>
+              Browse all movies
+            </button>
+          </div>
+        ) : (
+          <section className="grid">{movies.map(card)}</section>
+        )}
+        {view === "Explore" && search.data && search.data.total > 24 && (
+          <div className="pager">
+            <button
+              disabled={!page}
+              onClick={() => {
+                setPage(page - 1);
+                window.scrollTo(0, 0);
+              }}
+            >
+              Previous
+            </button>
+            {page + 1} / {Math.ceil(search.data.total / 24)}
+            <button
+              disabled={(page + 1) * 24 >= search.data.total}
+              onClick={() => {
+                setPage(page + 1);
+                window.scrollTo(0, 0);
+              }}
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </main>
+      {!active && feedback}
+      <dialog
+        ref={dialog}
+        aria-labelledby="movie-title"
+        onCancel={() => open(undefined)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) open(undefined);
+        }}
+      >
+        {active && current && (
+          <div className="modal">
+            <button
+              className="close"
+              aria-label="Close"
+              onClick={() => open(undefined)}
+            >
+              <X />
+            </button>
+            <div className="info">
+              <div className="poster">
+                <Art movie={active} />
+              </div>
+              <div>
+                <small>{year(active)}</small>
+                <h2 id="movie-title">{title(active)}</h2>
+                <p>{active.genres.join(" · ")}</p>
+                <div className="stars" aria-label="Your rating">
+                  {[1, 2, 3, 4, 5].map((score) => (
+                    <button
+                      key={score}
+                      aria-label={"Rate " + score}
+                      aria-pressed={current.score === score}
+                      disabled={busy}
+                      onClick={() => change(active, { score }, "Rating saved")}
+                    >
+                      <Star
+                        fill={
+                          score <= (current.score ?? 0)
+                            ? "currentColor"
+                            : "none"
+                        }
+                      />
+                    </button>
+                  ))}
+                  <small>
+                    {current.score ? current.score + "/5" : "Rate movie"}
+                  </small>
+                </div>
+                <div className="actions">
+                  <button
+                    className="action"
+                    aria-pressed={current.liked}
+                    disabled={busy}
+                    onClick={() =>
+                      change(
+                        active,
+                        { liked: !current.liked },
+                        current.liked ? "Like removed" : "Liked",
+                      )
+                    }
+                  >
+                    <Heart
+                      size={18}
+                      fill={current.liked ? "currentColor" : "none"}
+                    />
+                    {current.liked ? "Liked" : "Like"}
+                  </button>
+                  {save(active, true)}
+                  <button
+                    className="action"
+                    disabled={busy}
+                    onClick={() =>
+                      change(
+                        active,
+                        { dismissed: !current.dismissed },
+                        current.dismissed
+                          ? "Restored"
+                          : "Hidden from discovery",
+                      )
+                    }
+                  >
+                    {current.dismissed ? (
+                      <Undo2 size={17} />
+                    ) : (
+                      <EyeOff size={17} />
+                    )}
+                    {current.dismissed ? "Restore" : "Hide"}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <h3>More like this</h3>
+            {similar.error ? (
+              <p>Could not load similar titles.</p>
+            ) : !similar.data ? (
+              <p>Loading…</p>
+            ) : similar.data.length ? (
+              <div className="grid">{similar.data.map(card)}</div>
+            ) : (
+              <p>No similar movies yet.</p>
+            )}
+            {feedback}
+          </div>
+        )}
+      </dialog>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
