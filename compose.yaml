@@ -1,4 +1,35 @@
 services:
+  collector:
+    profiles: [monitor]
+    image: otel/opentelemetry-collector-contrib:0.128.0
+    ports: ["127.0.0.1:4318:4318"]
+    volumes: ["./infra/telemetry/collector.yml:/etc/otelcol-contrib/config.yaml:ro"]
+    depends_on: [jaeger]
+  jaeger:
+    profiles: [monitor]
+    image: jaegertracing/all-in-one:1.67.0
+    ports: ["127.0.0.1:16686:16686"]
+  prometheus:
+    profiles: [monitor]
+    image: prom/prometheus:v3.4.1
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: ["./infra/telemetry/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    depends_on: [collector]
+  grafana:
+    profiles: [monitor]
+    image: grafana/grafana:12.3.2
+    entrypoint: ["/bin/sh", "-c", "export GF_SECURITY_ADMIN_PASSWORD=$$(cat /proc/sys/kernel/random/uuid) && exec /run.sh"]
+    environment:
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./infra/telemetry/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/telemetry/dashboard.json:/var/lib/grafana/dashboards/discoveriq.json:ro
+    depends_on: [prometheus]
   redis:
     image: redis:7.4.7-alpine
     profiles: [stream]

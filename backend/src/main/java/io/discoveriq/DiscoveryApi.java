@@ -42,6 +42,10 @@ class DiscoveryApi {
     }
 
     private List<Pick> rank(int userId, int limit, boolean hybrid) {
+        // The fallback aggregate can start parallel workers even under a false UNION guard.
+        String votes = db.sql("select exists(select from movie_stats)").query(Boolean.class).single()
+                ? "select movie_id,votes from movie_stats"
+                : "select movie_id,count(*) as votes from ratings group by movie_id";
         return picks(db.sql("""
             with history as (
                 select movie_id, coalesce(dismissed,false) as hidden,
@@ -59,17 +63,14 @@ class DiscoveryApi {
                 select candidate, sum(weight::double precision) as relevance
                 from edges group by candidate
             ), votes as (
-                select movie_id,votes from movie_stats
-                union all
-                select movie_id,count(*) from ratings
-                where not exists(select from movie_stats) group by movie_id
+                %s
             )
             select c.*, s.relevance is not null as personalized
             from catalog c left join scores s on s.candidate=c.id
             left join votes v on v.movie_id=c.id
             where not exists(select from history where movie_id=c.id)
             order by s.relevance desc nulls last, v.votes desc nulls last, c.id limit :limit
-            """).param("uid", userId).param("hybrid", hybrid).param("limit", limit));
+            """.formatted(votes)).param("uid", userId).param("hybrid", hybrid).param("limit", limit));
     }
 
     @GetMapping("/movies/{id}/similar")
