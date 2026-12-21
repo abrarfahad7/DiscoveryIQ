@@ -1,10 +1,11 @@
 # DiscoverIQ
 
-Personal movie discovery and recommendation research. The REST API supports catalog searches and ratings. [Phase 2](recommendations/README.md) adds offline personalization, similar movie retrieval and chronological evaluation. Natural-language search is future work.
+Personal movie discovery and recommendation research. [Phase 3](frontend/README.md) connects a React discovery interface to Spring Boot and the [offline Python ranker](recommendations/README.md). Browse recommendations, filter by title and genre, open similar movies and maintain a personal library. Natural-language search is future work.
 
 ## Layout and design
 
 - `backend/` contains the Java 21 Maven application, Flyway migrations and tests.
+- `frontend/` contains React, TypeScript, Vite, original SVG illustrations and Playwright tests.
 - `recommendations/` reads PostgreSQL snapshots with Python 3.12. See its [setup, commands and benchmark](recommendations/README.md).
 - `compose.yaml` and `infra/init.sql` provision PostgreSQL 17 and a separate test database.
 - `.github/workflows/ci.yml` builds and tests with synthetic fixtures on pushes and pull requests.
@@ -28,8 +29,15 @@ docker compose up -d --wait
 Set-Location backend
 mvn -B clean verify
 java -jar target/discoveriq-0.1.0.jar --spring.main.web-application-type=none --movielens.enabled=true
+Set-Location ../recommendations
+# Use a Python 3.12 virtual environment with the same database environment variables
+python -m pip install -r requirements.txt
+python -m discoveriq.publish
+Set-Location ../backend
 java -jar target/discoveriq-0.1.0.jar
 ```
+
+With Node 24 installed, open a second terminal at the repository root and run `cd frontend`, `npm ci`, then `npm run dev`. Open [DiscoverIQ](http://127.0.0.1:5173). See the [frontend guide](frontend/README.md) for model refresh, feedback rules and browser tests. Keep the local servers private.
 
 In Bash export the same variables with `set -a && source .env && set +a`, then use the commands above starting at Docker, replacing Set-Location with cd. Reuse the original password for an existing volume. Stop Java with Ctrl+C and run `docker compose down` from the root to retain data. Without Docker, provide PostgreSQL 17 on localhost with databases discoveriq and discoveriq_test owned by POSTGRES_USER. Set DB_PORT if needed. Flyway migrates each database on startup. Tests roll back their fixtures.
 

@@ -1,5 +1,7 @@
 # Offline recommendations
 
+For Phase 3, run `python -m discoveriq.publish` after Flyway V2 and MovieLens ingestion. Unlike the read-only evaluation commands this replaces the serving tables. The [serving guide](../frontend/README.md) describes truncation and feedback semantics.
+
 Use Python 3.12 and the [Phase 1 setup](../README.md) to start PostgreSQL, export the same POSTGRES_USER, POSTGRES_PASSWORD and optional DB_PORT, run Maven verification and import MovieLens. Observe the [GroupLens research terms](https://files.grouplens.org/datasets/movielens/ml-1m-README.txt). Keep predictions local. The Java web server can be stopped.
 
 From this directory in PowerShell run

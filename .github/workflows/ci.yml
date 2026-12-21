@@ -1,4 +1,4 @@
-name: Backend and recommendations
+name: DiscoverIQ
 on: [push, pull_request]
 permissions:
   contents: read
@@ -33,5 +33,27 @@ jobs:
           python -m pip install -r requirements.txt
           python -m unittest discover -s tests -v
           python -m unittest discover -s integration -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build React application
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Test discovery in Chrome with synthetic data
+        env:
+          POSTGRES_DB: discoveriq_test
+          CHROME_CHANNEL: chrome
+        run: |
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d discoveriq_test < frontend/tests/catalog.sql
+          (cd recommendations && python -m discoveriq.publish)
+          java -jar backend/target/discoveriq-0.1.0.jar --server.port=18872 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --retry 20 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:18872/api/genres
+          npm --prefix frontend test
       - if: always()
         run: docker compose down -v
