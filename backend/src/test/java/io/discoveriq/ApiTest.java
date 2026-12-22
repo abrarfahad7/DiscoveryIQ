@@ -24,6 +24,14 @@ class ApiTest {
     @Autowired MockMvc api;
 
     @Test
+    void browseByYear() throws Exception {
+        db.update("insert into movies values (4,'Night (2022)'),(5,'Day (2023)')");
+        api.perform(get("/api/movies?since=2020&sort=recent&size=1"))
+            .andExpect(jsonPath("$.items[0].id").value(5)).andExpect(jsonPath("$.total").value(2));
+        api.perform(get("/api/movies?sort=no")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void deduplicatesDelayedImpressionsAndKeepsClick() throws Exception {
         for (boolean clicked : new boolean[]{false, true, false}) {
             api.perform(put("/api/users/10001/impressions").contentType("application/json")

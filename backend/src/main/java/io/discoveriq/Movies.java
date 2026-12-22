@@ -15,9 +15,11 @@ interface Movies extends Repository<Movie, Integer> {
         where strpos(lower(title), lower(:title)) > 0
           and (:genre = '' or exists (
               select 1 from unnest(genres) g where lower(g) = lower(:genre)))
-        order by id
+          and (:since is null or substring(title from '[(]([0-9]{4})[)]$') >= cast(:since as text))
+        order by case when :sort='recent' then substring(title from '[(]([0-9]{4})[)]$') end desc nulls last,
+                 case when :sort='alpha' then lower(title) end, id
         """, nativeQuery = true)
-    Page<Movie> search(String title, String genre, Pageable page);
+    Page<Movie> search(String title, String genre, Integer since, String sort, Pageable page);
 
     @Query(value = """
         select c.* from catalog c join (

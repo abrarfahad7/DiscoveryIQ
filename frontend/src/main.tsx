@@ -7,6 +7,8 @@ import {
   ChevronRight,
   Compass,
   Heart,
+  Sun,
+  Moon,
   Search,
   Sparkles,
   Star,
@@ -41,6 +43,12 @@ function App() {
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
   const [semantic, setSemantic] = useState(false);
+  const [dark, setDark] = useState(localStorage.getItem("theme") === "night");
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "night" : "day";
+    localStorage.setItem("theme", document.documentElement.dataset.theme);
+  }, [dark]);
+  const [options, setOptions] = useState({ since: "", sort: "id" });
   const [genre, setGenre] = useState("");
   const [page, setPage] = useState(0);
   const [revision, refresh] = useState(0);
@@ -69,6 +77,7 @@ function App() {
           new URLSearchParams({
             title: term,
             genre,
+            ...(semantic ? {} : options),
             page: String(page),
             size: "24",
           })
@@ -94,6 +103,7 @@ function App() {
     setTerm("");
     setSemantic(false);
     setGenre("");
+    setOptions({ since: "", sort: "id" });
     setPage(0);
     setSlide(0);
     window.scrollTo(0, 0);
@@ -222,6 +232,12 @@ function App() {
               }}
             />
           </label>
+          <button
+            aria-label={dark ? "Light mode" : "Dark mode"}
+            onClick={() => setDark(!dark)}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
           <span className="avatar" title={"Demo profile " + profile}>
             {profile === 10001 ? "D1" : "D2"}
           </span>
@@ -331,6 +347,40 @@ function App() {
             >
               Natural language
             </button>
+          </div>
+        )}
+        {view === "Explore" && !semantic && (
+          <div className="tools">
+            <select
+              aria-label="Released since"
+              value={options.since}
+              onChange={(e) => {
+                setOptions({ ...options, since: e.target.value });
+                setPage(0);
+              }}
+            >
+              <option value="">All years</option>
+              {[2025, 2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950].map(
+                (y) => (
+                  <option key={y} value={y}>
+                    Since {y}
+                  </option>
+                ),
+              )}
+            </select>
+            <select
+              aria-label="Order"
+              value={options.sort}
+              onChange={(e) => {
+                setOptions({ ...options, sort: e.target.value });
+                setPage(0);
+              }}
+            >
+              <option value="id">Catalog order</option>
+              <option value="recent">Newest first</option>
+              <option value="alpha">Title A–Z</option>
+            </select>
+            <small>{search.data?.total} movies</small>
           </div>
         )}
         {view === "Explore" && semantic && (
