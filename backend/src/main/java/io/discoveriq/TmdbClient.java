@@ -45,9 +45,13 @@ class TmdbClient {
 
     // A verified identity takes precedence over a title match, including a cached miss.
     Optional<Media> byIdentity(Identity identity) {
+        return byIdentity(identity, "movie");
+    }
+
+    Optional<Media> byIdentity(Identity identity, String kind) {
         if (!enabled()) return Optional.empty();
-        return cache.get("identity:" + identity.tmdbId() + ":" + identity.imdbId(), key -> {
-            var item = request("/movie/{id}?language=en-US&append_to_response=credits,videos,watch/providers", identity.tmdbId());
+        return cache.get(kind + ":identity:" + identity.tmdbId() + ":" + identity.imdbId(), key -> {
+            var item = request("/" + kind + "/{id}?language=en-US&append_to_response=credits,videos,watch/providers", identity.tmdbId());
             if (item.path("id").asInt() != identity.tmdbId() || item.path("adult").asBoolean()) {
                 return Optional.empty();
             }
@@ -179,6 +183,10 @@ class TmdbClient {
                 image(item,"backdrop_path","w1280"), item.path("overview").asText(""),
                 item.path("vote_average").asDouble(), item.path("vote_count").asInt(),
                 item.path("runtime").asInt(), List.copyOf(actors), trailer, List.copyOf(directors), List.copyOf(streaming));
+    }
+
+    static String image(String path, String size) {
+        return path != null && path.matches("/[A-Za-z0-9_-]+\\.(jpg|png)") ? "https://image.tmdb.org/t/p/" + size + path : null;
     }
 
     private static String image(JsonNode movie, String field, String size) {

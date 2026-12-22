@@ -12,11 +12,13 @@ interface Movies extends Repository<Movie, Integer> {
 
     @Query(value = """
         select c.* from catalog c left join release_info f on f.movie_id=c.id
+        left join title_info t on t.movie_id=c.id
         left join charts h on h.movie_id=c.id and h.shelf=:shelf
         where (:shelf='' or h.position is not null)
           and (:language='' or f.language=:language)
           and (:country='' or :country=any(f.countries))
-          and strpos(lower(title), lower(:title)) > 0
+          and (:title='' or strpos(lower(title),lower(:title))>0
+               or strpos(lower(t.original_title),lower(:title))>0 or strpos(lower(t.aliases),lower(:title))>0)
           and (:genre = '' or exists (
               select 1 from unnest(genres) g where lower(g) = lower(:genre)))
           and (:since is null or substring(title from '[(]([0-9]{4})[)]$') >= cast(:since as text))

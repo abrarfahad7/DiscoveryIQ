@@ -17,6 +17,7 @@ type Metadata = {
   streaming?: { country: string; services: string[] }[];
 };
 export type MediaResult = {
+  kind?: string;
   tmdb: Metadata | null;
   average: number | null;
   votes: number;
@@ -112,6 +113,9 @@ export function MovieExtras({
 }) {
   const [country, region] = useState(localStorage.getItem("region") || "US");
   const movie = data?.tmdb;
+  const base =
+    "https://www.themoviedb.org/" +
+    (movie && movie.tmdbId && data?.kind === "tv" ? "tv/" : "movie/");
   if (!enabled) return null;
   if (!data) return <p>Looking up movie details…</p>;
   if (!movie)
@@ -139,7 +143,7 @@ export function MovieExtras({
         )}
         <a
           className="action"
-          href={"https://www.themoviedb.org/movie/" + movie.tmdbId}
+          href={base + movie.tmdbId}
           target="_blank"
           rel="noreferrer"
         >
@@ -175,12 +179,7 @@ export function MovieExtras({
               ?.services.join(" · ") || "No subscription listings"}
           </span>
           <a
-            href={
-              "https://www.themoviedb.org/movie/" +
-              movie.tmdbId +
-              "/watch?locale=" +
-              country
-            }
+            href={base + movie.tmdbId + "/watch?locale=" + country}
             target="_blank"
             rel="noreferrer"
           >

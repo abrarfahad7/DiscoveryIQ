@@ -22,6 +22,7 @@ import { api, title, useQuery, user, year, profile } from "./api";
 import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
 import { Dashboard, Organize, useShelf } from "./Library";
+import { Online } from "./Online";
 import { Assistant } from "./Assistant";
 import { Experiment } from "./Experiment";
 import {
@@ -453,6 +454,19 @@ function App() {
             <small>{search.data?.total} movies</small>
           </div>
         )}
+        {view === "Explore" &&
+          !semantic &&
+          enabled &&
+          term &&
+          page === 0 &&
+          search.data && (
+            <Online
+              key={term}
+              term={term}
+              local={search.data.items}
+              open={open}
+            />
+          )}
         {view === "Explore" && semantic && <Assistant open={open} />}
         {view === "Explore" && semantic && (
           <p className="sub">
@@ -713,7 +727,16 @@ function App() {
             {details.error ? (
               <p>Movie details are unavailable.</p>
             ) : (
-              <MovieExtras enabled={enabled} data={details.data} />
+              <MovieExtras
+                enabled={enabled}
+                data={
+                  details.data && {
+                    ...details.data,
+                    kind:
+                      active.kind ?? (active.id >= 1500000000 ? "tv" : "movie"),
+                  }
+                }
+              />
             )}
             <Organize
               key={active.id}

@@ -4,6 +4,7 @@ export type Movie = {
   id: number;
   title: string;
   genres: string[];
+  kind?: "movie" | "tv";
   personalized?: boolean;
 };
 export type State = {

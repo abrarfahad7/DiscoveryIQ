@@ -8,6 +8,7 @@ import numpy as np
 import onnxruntime as ort
 from fastapi import FastAPI, Query, Body
 from .assistant import answer
+from .remote import router
 from tokenizers import Tokenizer
 
 from .data import connect
@@ -109,6 +110,9 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+app.include_router(router)
 
 
 @app.get("/search")

@@ -29,6 +29,17 @@ class SemanticApi {
     record Match(int id, String title, java.util.List<String> genres, Double score) {}
     record Answer(String reply, java.util.List<Match> items) {}
 
+    record Lookup(@NotBlank @Size(max=200) String text) {}
+
+    @PutMapping("/api/lookup")
+    CatalogApi.Detail[] lookup(@RequestBody @jakarta.validation.Valid Lookup lookup) {
+        try {
+            return chat.post().uri("/lookup").body(lookup).retrieve().body(CatalogApi.Detail[].class);
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Online lookup unavailable");
+        }
+    }
+
     @PutMapping("/api/assistant")
     Answer ask(@RequestBody @jakarta.validation.Valid Prompt prompt) {
         try {

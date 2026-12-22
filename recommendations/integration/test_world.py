@@ -1,11 +1,26 @@
 import os
 import unittest
+from unittest.mock import patch
+from contextlib import nullcontext
+from discoveriq.remote import lookup
 
 from discoveriq.data import connect
 from discoveriq.world import install_batch, normalize
 
 
 class GlobalImportTest(unittest.TestCase):
+    def test_lookup(self):
+        self.assertEqual(os.environ["POSTGRES_DB"], "discoveriq_test")
+        with connect() as db, patch("discoveriq.remote.connect", return_value=nullcontext(db)), \
+                patch("discoveriq.remote.provider") as provider, patch("discoveriq.remote.genre_map",return_value={}):
+            provider.return_value.fetch.return_value = {"results":[
+                dict(id=19, media_type="tv",name="Sky",first_air_date="2025-02-01"),
+                dict(id=19, media_type="person",name="Sky")]}
+            result = lookup("Sky")
+            self.assertEqual([m["kind"] for m in result], ["tv"])
+            self.assertEqual(result[0]["id"], 1500000019)
+            db.rollback()
+
     def test_replay_preserves_feedback_and_separates_media_types(self):
         self.assertEqual(os.environ["POSTGRES_DB"], "discoveriq_test")
         show = dict(id=12, name="Moon", original_name="달", first_air_date="2026-04-01",

@@ -148,6 +148,9 @@ try {
         $env:LOCAL_CHAT = '1'
     }
     if (!(Test-Endpoint "$encoder/health")) {
+        if (Test-Path $tokenFile) {
+            $env:TMDB_READ_TOKEN = Unprotect-LocalToken (Get-Content -LiteralPath $tokenFile)
+        }
         $service = Start-Process $python -WindowStyle Hidden -WorkingDirectory "$root\recommendations" -ArgumentList '-m','uvicorn','discoveriq.semantic:app','--port','8001','--no-access-log' -PassThru -RedirectStandardError "$homeDir\encoder.log"
         $service.Id | Set-Content "$homeDir\encoder.pid"
         if (!(Wait-Endpoint "$encoder/health" 120)) { throw "Check $homeDir\encoder.log" }
