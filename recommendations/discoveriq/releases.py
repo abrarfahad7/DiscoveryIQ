@@ -29,6 +29,43 @@ def modern(folder, count):
             if links.get(i, {}).get("tmdbId") and links[i]["imdbId"]}
 
 
+def save_facts(db, mid, item):
+    db.execute("""insert into release_info values(%s,%s,%s,%s,%s,%s,now())
+                  on conflict(movie_id) do update set language=excluded.language,
+                  countries=excluded.countries, score=excluded.score, votes=excluded.votes,
+                  overview=excluded.overview, updated=now()""",
+               (mid, item["original_language"], item.get("origin_country", []),
+                item["vote_average"], item["vote_count"], item["overview"]))
+
+
+def backfill(provider):
+    """Resume missing metadata in small transactions without changing chart positions."""
+    with connect() as db:
+        rows = db.execute("""
+            select i.movie_id, i.tmdb_id, i.imdb_id
+            from movie_identities i join movies m on m.id=i.movie_id and i.catalog_title=m.title
+            left join release_info f on f.movie_id=m.id
+            where f.movie_id is null order by i.movie_id
+        """).fetchall()
+
+    def lookup(row):
+        mid, tid, imdb = row
+        item = provider.fetch(f"movie/{tid}")
+        if item.get("id") == tid and not item.get("adult") and (not imdb or item.get("imdb_id") == imdb):
+            return mid, item
+
+    updated = 0
+    with ThreadPoolExecutor(5) as pool:
+        for start in range(0, len(rows), 100):
+            verified = list(filter(None, pool.map(lookup, rows[start:start+100])))
+            with connect() as db:
+                for mid, item in verified:
+                    save_facts(db, mid, item)
+            updated += len(verified)
+            print(f"Filled {updated} of {len(rows)} missing records", flush=True)
+    return updated
+
+
 def install(db, items, charts):
     db.execute("select pg_advisory_xact_lock(60403885)")
     db.execute("delete from charts")
@@ -46,12 +83,7 @@ def install(db, items, charts):
                 name = {"Science Fiction": "Sci-Fi", "Family": "Children's"}.get(genre["name"], genre["name"])
                 db.execute("insert into genres values(%s) on conflict do nothing", (name,))
                 db.execute("insert into movie_genres values(%s,%s) on conflict do nothing", (mid, name))
-        db.execute("""insert into release_info values(%s,%s,%s,%s,%s,%s,now())
-                     on conflict(movie_id) do update set language=excluded.language,
-                     countries=excluded.countries, score=excluded.score, votes=excluded.votes,
-                     overview=excluded.overview, updated=now()""",
-                   (mid, item["original_language"], item.get("origin_country", []),
-                    item["vote_average"], item["vote_count"], item["overview"]))
+        save_facts(db, mid, item)
         for shelf, ranks in charts.items():
             if tid in ranks:
                 db.execute("insert into charts values(%s,%s,%s)", (shelf, ranks[tid], mid))
@@ -88,6 +120,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--modern", type=int, default=0)
     parser.add_argument("--daily", action="store_true")
+    parser.add_argument("--backfill", action="store_true")
     args = parser.parse_args()
     if args.daily:
         with connect() as db:
@@ -97,4 +130,7 @@ if __name__ == "__main__":
     targets = modern(Path(os.environ["AUDIT_DIR"]), args.modern) if args.modern else {}
     headers = {"Authorization": "Bearer " + os.environ["TMDB_READ_TOKEN"]}
     with httpx.Client(base_url="https://api.themoviedb.org/3/", headers=headers, timeout=12) as client:
-        refresh(Provider(client), targets)
+        if args.backfill:
+            backfill(Provider(client))
+        else:
+            refresh(Provider(client), targets)

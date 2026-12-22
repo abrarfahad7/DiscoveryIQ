@@ -16,10 +16,13 @@ Connect [TMDB](tmdb.md) and run the original catalog audit before expansion to m
 
 ```shell
 python -m discoveriq.releases --modern 1200
+python -m discoveriq.releases --backfill
 python -m discoveriq.releases --daily
 ```
 
 The first command streams the checksum-verified [MovieLens 32M archive](https://files.grouplens.org/datasets/movielens/ml-32m-README.html) to count votes and select popular titles from 2000 onward beyond the original ID range. It imports no new rating histories. TMDB details must agree with the linked IMDb ID. Observe GroupLens terms and credit Harper and Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872). Never publish the archive, mappings or local catalog.
+
+The backfill command retrieves missing facts for verified identities in batches of 100. Reruns skip completed movies. It leaves chart positions and profile data untouched.
 
 The Windows launcher checks chart freshness on start with a token. Other installations can run the daily command on startup. It refreshes the first page of each chart when stale. Upcoming excludes titles already released by their primary date and may be empty. Old titles remain available to lists. Rerun the modern command for a new metadata snapshot. Language, country and TMDB score filters only include records with imported facts. Live details may be newer. Restart the semantic service after catalog updates so its index includes added titles.
 
