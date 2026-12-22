@@ -6,7 +6,8 @@ from urllib.request import urlopen
 
 import numpy as np
 import onnxruntime as ort
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Body
+from .assistant import answer
 from tokenizers import Tokenizer
 
 from .data import connect
@@ -114,6 +115,11 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 def search(title: str = Query(min_length=1, max_length=200), genre: str = Query("", max_length=64),
            page: int = Query(0, ge=0, le=1000000), size: int = Query(24, ge=1, le=100)):
     return app.state.index.search(title.strip(), genre, page, size)
+
+
+@app.post("/assistant")
+def assistant(text: str = Body(embed=True, min_length=1, max_length=600)):
+    return answer(app.state.index, text)
 
 
 @app.get("/health")

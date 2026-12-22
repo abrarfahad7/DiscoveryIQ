@@ -11,13 +11,31 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 class SemanticApi {
+    private final RestClient chat;
     private final RestClient client;
 
     SemanticApi(@Value("${encoder.origin:http://127.0.0.1:8001}") String origin) {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(700);
         factory.setReadTimeout(3000);
+        var generation = new SimpleClientHttpRequestFactory();
+        generation.setConnectTimeout(700);
+        generation.setReadTimeout(25000);
+        chat = RestClient.builder().baseUrl(origin).requestFactory(generation).build();
         client = RestClient.builder().baseUrl(origin).requestFactory(factory).build();
+    }
+
+    record Prompt(@NotBlank @Size(max=600) String text) {}
+    record Match(int id, String title, java.util.List<String> genres, Double score) {}
+    record Answer(String reply, java.util.List<Match> items) {}
+
+    @PutMapping("/api/assistant")
+    Answer ask(@RequestBody @jakarta.validation.Valid Prompt prompt) {
+        try {
+            return chat.post().uri("/assistant").body(prompt).retrieve().body(Answer.class);
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Local assistant unavailable");
+        }
     }
 
     @GetMapping("/api/semantic")

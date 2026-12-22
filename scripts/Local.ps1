@@ -51,6 +51,7 @@ if ($Action -eq 'Status') {
     return
 }
 if ($Action -eq 'Stop') {
+    Stop-LocalComponent 'ollama' '*ollama.exe*serve*'
     Stop-LocalComponent 'encoder' '*uvicorn discoveriq.semantic:app*'
     Stop-LocalComponent 'web' '*-jar app.jar --server.port=5173*'
     pg_ctl -D $pg status | Out-Null
@@ -136,6 +137,16 @@ try {
         finally { Remove-Item Env:TMDB_READ_TOKEN -ErrorAction SilentlyContinue }
     }
     Write-Host "DiscoverIQ is running at $api"
+    if (Test-Path "$tools\ollama\ollama.exe") {
+        $env:OLLAMA_HOST = '127.0.0.1:11434'
+        $env:OLLAMA_NO_CLOUD = '1'
+        $env:OLLAMA_MODELS = "$homeDir\models"
+        if (!(Test-Endpoint 'http://127.0.0.1:11434/api/version')) {
+            $engine = Start-Process "$tools\ollama\ollama.exe" -WindowStyle Hidden -ArgumentList 'serve' -PassThru -RedirectStandardError "$homeDir\ollama.log"
+            $engine.Id | Set-Content "$homeDir\ollama.pid"
+        }
+        $env:LOCAL_CHAT = '1'
+    }
     if (!(Test-Endpoint "$encoder/health")) {
         $service = Start-Process $python -WindowStyle Hidden -WorkingDirectory "$root\recommendations" -ArgumentList '-m','uvicorn','discoveriq.semantic:app','--port','8001','--no-access-log' -PassThru -RedirectStandardError "$homeDir\encoder.log"
         $service.Id | Set-Content "$homeDir\encoder.pid"

@@ -21,6 +21,7 @@ import { useImpressions } from "./useImpressions";
 import { api, title, useQuery, user, year, profile } from "./api";
 import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
+import { Assistant } from "./Assistant";
 import { Experiment } from "./Experiment";
 import {
   Artwork,
@@ -446,6 +447,7 @@ function App() {
             <small>{search.data?.total} movies</small>
           </div>
         )}
+        {view === "Explore" && semantic && <Assistant open={open} />}
         {view === "Explore" && semantic && (
           <p className="sub">
             Describe a movie in the search bar, like “a funny adventure in
