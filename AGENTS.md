@@ -1,5 +1,7 @@
 # DiscoverIQ contributor instructions
 
+Phases 9–14 run locally. Never expose the assistant, profile APIs or model server publicly. Use only local models. Keep personal data and downloaded media out of demo assets. Exclude the billion-plus ID range from MovieLens training and keep audit writes limited to the original catalog.
+
 Phase 9 adds optional TMDB enrichment. Keep the token server-side, maintain attribution and fallback artwork, and use only synthetic API responses in tests.
 
 Phases 4–8 are approved. Phase 8 is local only. Do not provision cloud hosting or publish a live environment. Build frontend/dist before packaging Spring with -Plocal-ui. Keep the personal PostgreSQL cluster outside the repository and preserve existing feedback. Keep optional service profiles independently switchable. Test each integration with synthetic data in CI.

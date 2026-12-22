@@ -1,6 +1,10 @@
 # DiscoverIQ
 
-Personal movie discovery and recommendation research. Browse personalized recommendations, search with natural language, compare similar movies and maintain independent libraries for two demo profiles. The application runs locally. No AWS account, public deployment or external inference API is needed.
+Personal movie discovery and recommendation research. Browse personalized recommendations, search with natural language, compare similar movies and maintain independent libraries for named profiles. The application runs locally. No AWS account, public deployment or external inference API is needed.
+
+![DiscoverIQ with synthetic movies and original fallback art](docs/demo/discover.jpg)
+
+[Watch the synthetic walkthrough](docs/demo/walkthrough.webm) · [Dark mode](docs/demo/detail.jpg) · [System design, evaluation and interview guide](docs/portfolio.md)
 
 [Local hosting](docs/local.md) · [Web application](frontend/README.md) · [Ranking evaluation](recommendations/README.md) · [Performance](performance/README.md)
 
@@ -10,6 +14,10 @@ flowchart LR
   API --> DB[(PostgreSQL)]
   API --> Encoder[FastAPI and MiniLM]
   Encoder --> DB
+  Encoder -. local explanation .-> Ollama
+  Refresh[Catalog refresh] --> DB
+  Refresh -.-> TMDB
+  API -. movie details .-> TMDB
   Batch[Python offline ranker] --> DB
   API -. cache .-> Redis
   DB -. outbox .-> Relay[Spring relay]
@@ -80,7 +88,7 @@ The importer stages Latin-1 records in temporary tables under a transaction lock
 
 ## HTTP examples
 
-Run in another PowerShell window. Pages start at 0, size defaults to 20 and caps at 100. Title matches a case-insensitive substring and genre matches a whole genre ignoring case. Only demo users 10001 and 10002 accept writes. PUT replaces the score from 1 to 5.
+Run in another PowerShell window. Pages start at 0, size defaults to 20 and caps at 100. Title matches a case-insensitive substring and genre matches a whole genre ignoring case. Only local profiles, including the initial demos 10001 and 10002, accept writes. PUT replaces the score from 1 to 5.
 
 ```powershell
 $api = 'http://127.0.0.1:8080/api'
@@ -102,3 +110,11 @@ Invoke-RestMethod "$api/users/10001/ratings"
 6. [Experiments and analytics](docs/experiments.md)
 7. [OpenTelemetry, Grafana, expanded tests and k6](docs/observability.md)
 8. [Local deployment](docs/local.md), [benchmarks](performance/README.md) and documentation
+9. TMDB identity matching, night theme, sorting and year filters
+10. Local catalog expansion, regional filters and scheduled-on-start chart refresh
+11. Favorite genres, negative feedback, diversity and hybrid evaluation
+12. Local conversational search and optional Ollama explanations
+13. Watched history, named profiles, lists, favorite people and streaming availability
+14. Reproducible timings, design diagrams and [portfolio notes](docs/portfolio.md)
+
+See [the local feature guide](docs/features.md) for setup, privacy boundaries and API examples.
