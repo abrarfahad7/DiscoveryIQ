@@ -25,13 +25,13 @@ def connect():
 def load(include_demo=False):
     with connect() as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        movies = db.execute("SELECT id, title, genres FROM catalog ORDER BY id").fetchall()
+        movies = db.execute("SELECT id, title, genres FROM catalog WHERE id<1000000000 ORDER BY id").fetchall()
         with db.cursor(name="ratings_snapshot") as cursor:
             cursor.execute("""
                 SELECT user_id, movie_id, score,
                        (extract(epoch FROM rated_at) * 1000000)::bigint
                 FROM ratings JOIN users ON users.id = ratings.user_id
-                WHERE NOT demo OR %s
+                WHERE movie_id<1000000000 AND (NOT demo OR %s)
                 ORDER BY rated_at, user_id, movie_id
             """, (include_demo,))
             events = np.fromiter(cursor, dtype=np.dtype((np.int64, 4)))

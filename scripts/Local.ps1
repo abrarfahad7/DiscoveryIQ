@@ -124,6 +124,17 @@ try {
         $web.Id | Set-Content "$homeDir\web.pid"
         if (!(Wait-Endpoint "$api/api/genres" 45)) { throw "Check $homeDir\web.log" }
     }
+    if (Test-Path $tokenFile) {
+        try {
+            $env:TMDB_READ_TOKEN = Unprotect-LocalToken (Get-Content -LiteralPath $tokenFile)
+            Push-Location "$root\recommendations"
+            try {
+                & $python -m discoveriq.releases --daily 2> "$homeDir\charts.log"
+                if ($LASTEXITCODE) { Write-Warning 'Keeping previous movie charts.' }
+            } finally { Pop-Location }
+        } catch { Write-Warning 'Keeping previous movie charts.' }
+        finally { Remove-Item Env:TMDB_READ_TOKEN -ErrorAction SilentlyContinue }
+    }
     Write-Host "DiscoverIQ is running at $api"
     if (!(Test-Endpoint "$encoder/health")) {
         $service = Start-Process $python -WindowStyle Hidden -WorkingDirectory "$root\recommendations" -ArgumentList '-m','uvicorn','discoveriq.semantic:app','--port','8001','--no-access-log' -PassThru -RedirectStandardError "$homeDir\encoder.log"

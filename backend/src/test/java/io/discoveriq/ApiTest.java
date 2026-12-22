@@ -24,6 +24,15 @@ class ApiTest {
     @Autowired MockMvc api;
 
     @Test
+    void chartFilters() throws Exception {
+        db.update("insert into release_info(movie_id,language,countries) values (2,'en',array['US'])");
+        db.update("insert into charts values ('popular',1,2)");
+        api.perform(get("/api/movies?shelf=popular&country=US&language=en")).andExpect(jsonPath("$.total").value(1));
+        api.perform(get("/api/movies?shelf=popular&country=CA")).andExpect(jsonPath("$.total").value(0));
+        api.perform(get("/api/movies?country=x")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void browseByYear() throws Exception {
         db.update("insert into movies values (4,'Night (2022)'),(5,'Day (2023)')");
         api.perform(get("/api/movies?since=2020&sort=recent&size=1"))

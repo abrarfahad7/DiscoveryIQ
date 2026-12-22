@@ -48,7 +48,13 @@ function App() {
     document.documentElement.dataset.theme = dark ? "night" : "day";
     localStorage.setItem("theme", document.documentElement.dataset.theme);
   }, [dark]);
-  const [options, setOptions] = useState({ since: "", sort: "id" });
+  const [options, setOptions] = useState({
+    since: "",
+    sort: "id",
+    shelf: "",
+    country: "",
+    language: "",
+  });
   const [genre, setGenre] = useState("");
   const [page, setPage] = useState(0);
   const [revision, refresh] = useState(0);
@@ -70,6 +76,9 @@ function App() {
     view === "Discover" ? user + "/recommendations?limit=25" : "",
     revision,
   );
+  const regions = useQuery<{ country: string[]; language: string[] }>(
+    "/regions",
+  ).data;
   const genres = useQuery<string[]>("/genres", revision);
   const search = useQuery<Page>(
     view === "Explore"
@@ -103,7 +112,7 @@ function App() {
     setTerm("");
     setSemantic(false);
     setGenre("");
-    setOptions({ since: "", sort: "id" });
+    setOptions({ since: "", sort: "id", shelf: "", country: "", language: "" });
     setPage(0);
     setSlide(0);
     window.scrollTo(0, 0);
@@ -352,6 +361,42 @@ function App() {
         {view === "Explore" && !semantic && (
           <div className="tools">
             <select
+              aria-label="Chart"
+              value={options.shelf}
+              onChange={(e) => {
+                setOptions({ ...options, shelf: e.target.value });
+                setPage(0);
+              }}
+            >
+              <option value="">All movies</option>
+              <option value="trending">Trending this week</option>
+              <option value="popular">Popular on TMDB</option>
+              <option value="now">In theaters · US</option>
+              <option value="upcoming">Upcoming · US</option>
+            </select>
+            {(["country", "language"] as const).map((k) => (
+              <select
+                key={k}
+                aria-label={k}
+                value={options[k]}
+                onChange={(e) => {
+                  setOptions({ ...options, [k]: e.target.value });
+                  setPage(0);
+                }}
+              >
+                <option value="">
+                  {k === "country" ? "All countries" : "All languages"}
+                </option>
+                {regions?.[k].map((code) => (
+                  <option key={code} value={code}>
+                    {new Intl.DisplayNames(["en"], {
+                      type: k === "country" ? "region" : "language",
+                    }).of(code)}
+                  </option>
+                ))}
+              </select>
+            ))}
+            <select
               aria-label="Released since"
               value={options.since}
               onChange={(e) => {
@@ -369,6 +414,7 @@ function App() {
               )}
             </select>
             <select
+              disabled={!!options.shelf}
               aria-label="Order"
               value={options.sort}
               onChange={(e) => {

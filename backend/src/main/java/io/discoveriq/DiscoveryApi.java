@@ -23,6 +23,15 @@ class DiscoveryApi {
 
     record Pick(int id, String title, List<String> genres, boolean personalized) {}
 
+    record Regions(List<String> language, List<String> country) {}
+
+    @GetMapping("/regions")
+    Regions regions() {
+        return new Regions(db.sql("select distinct language from release_info where language is not null order by 1")
+                .query(String.class).list(), db.sql("select distinct unnest(countries) from release_info order by 1")
+                .query(String.class).list());
+    }
+
     @GetMapping("/genres")
     List<String> genres() {
         return db.sql("select name from genres order by name").query(String.class).list();

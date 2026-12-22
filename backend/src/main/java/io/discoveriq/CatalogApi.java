@@ -30,8 +30,11 @@ class CatalogApi {
                  @RequestParam(defaultValue="") @Size(max=200) String title,
                  @RequestParam(defaultValue="") @Size(max=64) String genre,
                  @RequestParam(required=false) @Min(1870) @Max(2200) Integer since,
-                 @RequestParam(defaultValue="id") @Pattern(regexp="id|recent|alpha") String sort) {
-        var result = movies.search(title.strip(), genre.strip(), since, sort, PageRequest.of(page, size));
+                 @RequestParam(defaultValue="id") @Pattern(regexp="id|recent|alpha") String sort,
+                 @RequestParam(defaultValue="") @Pattern(regexp="|trending|popular|now|upcoming") String shelf,
+                 @RequestParam(defaultValue="") @Pattern(regexp="|[a-z]{2}") String language,
+                 @RequestParam(defaultValue="") @Pattern(regexp="|[A-Z]{2}") String country) {
+        var result = movies.search(title.strip(), genre.strip(), since, sort, shelf, language, country, PageRequest.of(page, size));
         return new Results(result.map(Detail::from).getContent(), page, size, result.getTotalElements());
     }
 

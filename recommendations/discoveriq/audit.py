@@ -87,7 +87,7 @@ class Provider:
 def audit(folder):
     links = source(folder)
     with connect() as db:
-        movies = db.execute("select id,title from movies order by id").fetchall()
+        movies = db.execute("select id,title from movies where id<=3952 order by id").fetchall()
     if len(movies) != 3883 or links[260]["tmdbId"] != "11":
         raise ValueError("Expected the MovieLens 1M catalog and 32M link file")
     file = folder / "identities.jsonl"
@@ -144,7 +144,7 @@ def install(folder):
     path = folder / "reviewed.json"
     reviewed = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
     with connect() as db:
-        movies = dict(db.execute("select id,title from movies").fetchall())
+        movies = dict(db.execute("select id,title from movies where id<=3952").fetchall())
         if {i: r["title"] for i, r in records.items()} != movies or not movies:
             raise ValueError("Catalog changed or audit is incomplete")
         if any(r["status"] == "error" for r in records.values()):
@@ -153,7 +153,7 @@ def install(folder):
         if len(rows) < len(movies) * 0.9:
             raise ValueError("Unexpectedly low coverage. Check source data before replacing matches.")
         db.execute("lock table movie_identities in exclusive mode")
-        db.execute("delete from movie_identities")
+        db.execute("delete from movie_identities where movie_id<=3952")
         with db.cursor().copy("""
             copy movie_identities(movie_id,catalog_title,tmdb_id,imdb_id,method) from stdin
         """) as out:
