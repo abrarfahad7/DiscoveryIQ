@@ -30,8 +30,13 @@ class MediaApi {
     @GetMapping("/movies/{id}/media")
     Result media(@PathVariable @Positive int id, @RequestParam(defaultValue="false") boolean full) {
         var movie = movies.findById(id).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
+        if (!client.enabled()) return result(id, full, null, false);
+        var identity = db.sql("""
+            select tmdb_id,imdb_id from movie_identities where movie_id=? and catalog_title=?
+            """).params(id, movie.title).query(TmdbClient.Identity.class).optional();
         try {
-            return result(id, full, client.lookup(movie.title, full).orElse(null), false);
+            var media = identity.isPresent() ? client.byIdentity(identity.get()) : client.lookup(movie.title, full);
+            return result(id, full, media.orElse(null), false);
         } catch (ResponseStatusException e) {
             if (e.getStatusCode().value() != 503) throw e;
             return result(id, full, null, true);

@@ -23,7 +23,7 @@ import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 class TmdbClient {
     private static final Pattern MOVIE = Pattern.compile("^(.+?)\\s+\\((\\d{4})\\)\\s*$");
     private final Cache<String, Optional<Media>> cache = Caffeine.newBuilder()
-            .maximumSize(3000).expireAfterWrite(Duration.ofHours(12)).build();
+            .maximumSize(8500).expireAfterWrite(Duration.ofHours(12)).build();
     private final RestClient client;
     private volatile long retryAfter;
     private long nextCall;
@@ -41,6 +41,23 @@ class TmdbClient {
         this.client = client;
     }
 
+    record Identity(int tmdbId, String imdbId) {}
+
+    // A verified identity takes precedence over a title match, including a cached miss.
+    Optional<Media> byIdentity(Identity identity) {
+        if (!enabled()) return Optional.empty();
+        return cache.get("identity:" + identity.tmdbId() + ":" + identity.imdbId(), key -> {
+            var item = request("/movie/{id}?language=en-US&append_to_response=credits,videos", identity.tmdbId());
+            if (item.path("id").asInt() != identity.tmdbId() || item.path("adult").asBoolean()) {
+                return Optional.empty();
+            }
+            if (identity.imdbId() != null && !identity.imdbId().equals(item.path("imdb_id").asText())) {
+                return Optional.empty();
+            }
+            return Optional.of(parse(item));
+        });
+    }
+
     record Actor(String name, String character) {}
     record Media(int tmdbId, String poster, String backdrop, String overview,
                  double rating, int votes, int runtime, List<Actor> cast, String trailer) {}
@@ -52,8 +69,7 @@ class TmdbClient {
         var match = cache.get("movie:" + name, key -> search(name));
         if (!full || match.isEmpty()) return match;
         int id = match.get().tmdbId();
-        return cache.get("details:" + id, key -> Optional.of(parse(request(
-                "/movie/{id}?language=en-US&append_to_response=credits,videos", id))));
+        return byIdentity(new Identity(id, null));
     }
 
     private static String normalize(String title) {
@@ -72,13 +88,24 @@ class TmdbClient {
         if (data.path("total_pages").asInt() > 1) return Optional.empty();
         String expected = normalize(name);
         Media found = null;
+        List<JsonNode> releases = new ArrayList<>();
         for (JsonNode item : data.path("results")) {
             if (item.path("adult").asBoolean() || item.path("id").asInt() <= 0 ||
                     !item.path("release_date").asText("").startsWith(year + "-")) continue;
+            releases.add(item);
             if (!normalize(item.path("title").asText("")).equals(expected) &&
                     !normalize(item.path("original_title").asText("")).equals(expected)) continue;
             if (found != null) return Optional.empty();
             found = parse(item);
+        }
+        if (found == null && releases.size() == 1) {
+            var release = releases.getFirst();
+            var aliases = request("/movie/{id}/alternative_titles", release.path("id").asInt());
+            for (var alias : aliases.path("titles")) {
+                if (expected.equals(normalize(alias.path("title").asText("")))) {
+                    return Optional.of(parse(release));
+                }
+            }
         }
         return Optional.ofNullable(found);
     }
@@ -107,6 +134,9 @@ class TmdbClient {
             if (result == null) throw unavailable();
             return result;
         } catch (RestClientException e) {
+            if (e instanceof RestClientResponseException missing && missing.getStatusCode().value() == 404) {
+                return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
+            }
             retryAfter = System.currentTimeMillis() +
                     (e instanceof RestClientResponseException r && r.getStatusCode().value() == 429 ? 60000 : 15000);
             throw unavailable();

@@ -52,6 +52,38 @@ class TmdbTest {
     }
 
     @Test
+    void verifiedIdentityBypassesMissingTitleAndRejectsStaleLinks() {
+        server.expect(anything()).andRespond(withSuccess("{\"results\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://fixture.invalid/movie/40?language=en-US&append_to_response=credits,videos"))
+                .andRespond(withSuccess("""
+                    {"id":40,"imdb_id":"tt1000","title":"Unrelated translated title"}
+                    """, MediaType.APPLICATION_JSON));
+        server.expect(anything()).andRespond(withSuccess("""
+                    {"id":42,"imdb_id":"tt1234"}
+                    """, MediaType.APPLICATION_JSON));
+        assertTrue(client.lookup("Alternative (1998)", false).isEmpty());
+        var match = new TmdbClient.Identity(40, "tt1000");
+        assertEquals(40, client.byIdentity(match).orElseThrow().tmdbId());
+        assertTrue(client.byIdentity(match).isPresent());
+        assertTrue(client.byIdentity(new TmdbClient.Identity(42, "tt4321")).isEmpty());
+        server.verify();
+    }
+
+    @Test
+    void requiresAnExactProviderAliasForAnOtherwiseDifferentTitle() {
+        for (int i = 0; i < 2; i++) {
+            server.expect(anything()).andRespond(withSuccess("{\"results\":[" + match + "]}", MediaType.APPLICATION_JSON));
+            server.expect(requestTo("https://fixture.invalid/movie/9/alternative_titles"))
+                    .andRespond(withSuccess("""
+                        {"titles":[{"title":"Episode IV: Some Subtitle"}]}
+                        """, MediaType.APPLICATION_JSON));
+        }
+        assertEquals(9, client.lookup("Episode IV - Some Subtitle (1999)", false).orElseThrow().tmdbId());
+        assertTrue(client.lookup("Episode IV - Another Subtitle (1999)", false).isEmpty());
+        server.verify();
+    }
+
+    @Test
     void throttledProviderEntersCooldown() {
         server.expect(anything()).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         assertThrows(ResponseStatusException.class,()->client.lookup("The Test (1999)",false));
