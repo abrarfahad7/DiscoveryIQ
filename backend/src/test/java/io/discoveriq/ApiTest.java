@@ -50,6 +50,17 @@ class ApiTest {
     }
 
     @Test
+    void overlappingProviderIdsAreDistinct() throws Exception {
+        db.update("insert into movies values(1500000001,'Example (2025)','tv')");
+        db.update("""
+            insert into movie_identities(movie_id,catalog_title,tmdb_id,method,kind)
+            values(1,'Red Sky',1,'tmdb','movie'),(1500000001,'Example (2025)',1,'tmdb','tv')
+            """);
+        api.perform(get("/api/movies/1500000001")).andExpect(jsonPath("$.kind").value("tv"));
+        api.perform(get("/api/movies/1")).andExpect(jsonPath("$.kind").value("movie"));
+    }
+
+    @Test
     void chartFilters() throws Exception {
         db.update("insert into release_info(movie_id,language,countries) values (2,'en',array['US'])");
         db.update("insert into charts values ('popular',1,2)");

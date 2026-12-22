@@ -45,7 +45,7 @@ def backfill(provider):
             select i.movie_id, i.tmdb_id, i.imdb_id
             from movie_identities i join movies m on m.id=i.movie_id and i.catalog_title=m.title
             left join release_info f on f.movie_id=m.id
-            where f.movie_id is null order by i.movie_id
+            where i.kind='movie' and f.movie_id is null order by i.movie_id
         """).fetchall()
 
     def lookup(row):
@@ -71,7 +71,7 @@ def install(db, items, charts):
     db.execute("delete from charts")
     for item in items:
         tid = item["id"]
-        row = db.execute("select movie_id from movie_identities where tmdb_id=%s order by movie_id limit 1",
+        row = db.execute("select movie_id from movie_identities where kind='movie' and tmdb_id=%s order by movie_id limit 1",
                          (tid,)).fetchone()
         mid = row[0] if row else 1000000000 + tid
         if not row:

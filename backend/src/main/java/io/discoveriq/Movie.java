@@ -11,5 +11,6 @@ import org.hibernate.annotations.Immutable;
 class Movie {
     @Id Integer id;
     String title;
+    String kind;
     String[] genres;
 }

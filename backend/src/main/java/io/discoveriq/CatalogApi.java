@@ -16,9 +16,9 @@ class CatalogApi {
         this.movies = movies;
     }
 
-    record Detail(int id, String title, List<String> genres) {
+    record Detail(int id, String title, List<String> genres, String kind) {
         static Detail from(Movie movie) {
-            return new Detail(movie.id, movie.title, List.of(movie.genres));
+            return new Detail(movie.id, movie.title, List.of(movie.genres), movie.kind);
         }
     }
 
