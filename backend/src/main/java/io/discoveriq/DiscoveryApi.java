@@ -32,6 +32,27 @@ class DiscoveryApi {
                 .query(String.class).list());
     }
 
+    @GetMapping("/users/{uid}/taste")
+    List<String> taste(@PathVariable @Positive int uid) {
+        return db.sql("select genre from taste join users on id=user_id where demo and id=? order by genre")
+                .param(uid).query(String.class).list();
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    @PutMapping("/users/{uid}/taste")
+    List<String> change(@PathVariable @Positive int uid, @RequestParam @Size(max=64) String genre,
+                        @RequestParam boolean selected) {
+        if (db.sql("""
+              update users set feedback_version=gen_random_uuid()
+              where demo and id=? and exists(select from genres where name=?)
+              """).params(uid, genre).update()==0) {
+            throw new ResponseStatusException(NOT_FOUND, "Unknown profile or genre");
+        }
+        db.sql(selected ? "insert into taste values(?,?) on conflict do nothing"
+                        : "delete from taste where user_id=? and genre=?").params(uid, genre).update();
+        return taste(uid);
+    }
+
     @GetMapping("/genres")
     List<String> genres() {
         return db.sql("select name from genres order by name").query(String.class).list();
@@ -46,7 +67,7 @@ class DiscoveryApi {
             """).param(userId).query(String.class).optional()
             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Unknown demo user"));
         var variant = ExperimentApi.variant(userId);
-        return cache.get("diq:feed:" + ExperimentApi.NAME + ":" + variant + ":" + revision + ":" + limit,
+        return cache.get("diq:feed:v2:" + ExperimentApi.NAME + ":" + variant + ":" + revision + ":" + limit,
                 () -> rank(userId, limit, variant.equals("hybrid")));
     }
 
@@ -57,28 +78,35 @@ class DiscoveryApi {
                 : "select movie_id,count(*) as votes from ratings group by movie_id";
         return picks(db.sql("""
             with history as (
-                select movie_id, coalesce(dismissed,false) as hidden,
+                select movie_id, coalesce(dismissed,false) as hidden, coalesce(score<=2,false) as low,
                        coalesce(liked,false) or coalesce(score >= 4,false) as positive
                 from (select * from ratings where user_id=:uid) r
                 full join (select * from preferences where user_id=:uid) p using(movie_id)
                 where score is not null or liked or dismissed
             ), edges as (
-                select n.candidate, n.weight from neighbors n join history h on n.seed=h.movie_id
-                where h.positive and not h.hidden
+                select n.candidate, n.weight * case when h.hidden or h.low then -0.4 else 1 end as weight
+                from neighbors n join history h on n.seed=h.movie_id
+                where h.positive or h.hidden or h.low
                 union all
-                select n.candidate, n.weight*0.15 from content_neighbors n join history h on n.seed=h.movie_id
-                where :hybrid and h.positive and not h.hidden
+                select movie_id, 0.12 from taste join movie_genres using(genre) where user_id=:uid
+                union all
+                select n.candidate, n.weight*0.15 * case when h.hidden or h.low then -0.4 else 1 end from content_neighbors n join history h on n.seed=h.movie_id
+                where :hybrid and (h.positive or h.hidden or h.low)
             ), scores as (
                 select candidate, sum(weight::double precision) as relevance
                 from edges group by candidate
             ), votes as (
                 %s
-            )
-            select c.*, s.relevance is not null as personalized
+            ), ranked as (
+            select c.*, coalesce(s.relevance,0) as score, v.votes,
+                   row_number() over(partition by c.genres[1] order by coalesce(s.relevance,0) desc,
+                                     v.votes desc nulls last,c.id) as repetition
             from catalog c left join scores s on s.candidate=c.id
             left join votes v on v.movie_id=c.id
             where not exists(select from history where movie_id=c.id)
-            order by s.relevance desc nulls last, v.votes desc nulls last, c.id limit :limit
+            )
+            select *, score>0 as personalized from ranked
+            order by score - greatest(repetition-3,0)*0.03 desc, votes desc nulls last, id limit :limit
             """.formatted(votes)).param("uid", userId).param("hybrid", hybrid).param("limit", limit));
     }
 

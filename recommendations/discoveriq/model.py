@@ -2,7 +2,7 @@ from functools import cached_property
 
 import numpy as np
 
-MODELS = ("popularity", "bayesian", "genre", "item_cf")
+MODELS = ("popularity", "bayesian", "genre", "item_cf", "hybrid")
 
 
 def unit(rows):
@@ -55,6 +55,11 @@ class Ranker:
             weights = np.where(history > 0, history - 3, 0)
             profile = weights @ self.genres
             scores = self.genres @ unit(profile[None, :])[0]
+        elif model == "hybrid":
+            positives = history >= 4
+            negatives = (history > 0) & (history <= 2)
+            scores = self.similarity[positives].sum(axis=0) - 0.4 * self.similarity[negatives].sum(axis=0)
+            scores += 0.15 * (self.genres @ self.genres[positives].sum(axis=0))
         elif model == "item_cf":
             scores = self.similarity[history >= 4].sum(axis=0)
         else:

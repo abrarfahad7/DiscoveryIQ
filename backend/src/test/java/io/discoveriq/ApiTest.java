@@ -24,6 +24,16 @@ class ApiTest {
     @Autowired MockMvc api;
 
     @Test
+    void onboardingIsPrivateAndReversible() throws Exception {
+        String taste = "/api/users/10001/taste?genre=Drama&selected=";
+        api.perform(put(taste+"true")).andExpect(jsonPath("$[0]").value("Drama"));
+        api.perform(get("/api/users/10001/recommendations")).andExpect(jsonPath("$[0].id").value(1));
+        api.perform(get("/api/users/10002/taste")).andExpect(jsonPath("$.length()").value(0));
+        api.perform(put(taste+"false")).andExpect(jsonPath("$.length()").value(0));
+        api.perform(put(taste.replace("10001","1")+"true")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void chartFilters() throws Exception {
         db.update("insert into release_info(movie_id,language,countries) values (2,'en',array['US'])");
         db.update("insert into charts values ('popular',1,2)");

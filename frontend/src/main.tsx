@@ -18,7 +18,7 @@ import {
   Clapperboard,
 } from "lucide-react";
 import { useImpressions } from "./useImpressions";
-import { title, useQuery, user, year, profile } from "./api";
+import { api, title, useQuery, user, year, profile } from "./api";
 import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
 import { Experiment } from "./Experiment";
@@ -79,6 +79,23 @@ function App() {
   const regions = useQuery<{ country: string[]; language: string[] }>(
     "/regions",
   ).data;
+  const [tuning, tune] = useState(false);
+  const [savingTaste, setSavingTaste] = useState(false);
+  const [tasteError, tasteFailed] = useState(false);
+  const tastes = useQuery<string[]>(user + "/taste", revision);
+  const seed = entries.find(
+    (e) => !e.dismissed && (e.liked || (e.score ?? 0) >= 4),
+  );
+  const related = useQuery<Movie[]>(
+    view === "Discover" && seed ? "/movies/" + seed.id + "/similar" : "",
+  );
+  const suggestions = related.data?.filter(
+    (m) =>
+      !state(m).dismissed &&
+      !state(m).liked &&
+      !state(m).score &&
+      !feed.data?.some((p) => p.id === m.id),
+  );
   const genres = useQuery<string[]>("/genres", revision);
   const search = useQuery<Page>(
     view === "Explore"
@@ -460,12 +477,57 @@ function App() {
         {view === "Discover" && hero && (
           <p className="sub">
             {picks.some((m) => m.personalized)
-              ? "Based on your likes and high ratings." +
+              ? "Based on your feedback and favorite genres." +
                 (picks.some((m) => !m.personalized)
                   ? " Popular picks fill out the list."
                   : "")
               : "Like a movie or rate it four stars or higher to personalize your picks."}
           </p>
+        )}
+        {view === "Discover" && (
+          <>
+            <div className="tools">
+              <button aria-expanded={tuning} onClick={() => tune(!tuning)}>
+                Choose favorite genres · {tastes.data?.length ?? 0}
+              </button>
+              {tuning &&
+                genres.data?.map((g) => {
+                  const chosen = tastes.data?.includes(g) ?? false;
+                  return (
+                    <button
+                      key={g}
+                      disabled={savingTaste || !tastes.data}
+                      aria-pressed={chosen}
+                      onClick={async () => {
+                        setSavingTaste(true);
+                        tasteFailed(false);
+                        try {
+                          await api(
+                            user +
+                              "/taste?genre=" +
+                              encodeURIComponent(g) +
+                              "&selected=" +
+                              !chosen,
+                            {},
+                          );
+                          refresh((n) => n + 1);
+                          setSlide(0);
+                        } catch {
+                          tasteFailed(true);
+                        } finally {
+                          setSavingTaste(false);
+                        }
+                      }}
+                    >
+                      {g}
+                    </button>
+                  );
+                })}
+            </div>
+            {(tasteError || tastes.error) && (
+              <p role="alert">Genre preferences unavailable.</p>
+            )}
+          </>
         )}
         {failed ? (
           <p>
@@ -496,6 +558,14 @@ function App() {
           <section className="grid">
             {movies.map((m) => card(m, view === "Discover"))}
           </section>
+        )}
+        {view === "Discover" && seed && !!suggestions?.length && (
+          <>
+            <h2>Because you liked {title(seed)}</h2>
+            <section className="grid">
+              {suggestions.map((m) => card(m))}
+            </section>
+          </>
         )}
         {view === "Explore" && search.data && search.data.total > 24 && (
           <div className="pager">
