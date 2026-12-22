@@ -15,7 +15,8 @@ class AuditTests(unittest.TestCase):
                 }[path]
 
         result = Fake(None).verify((8, "Original (2000)", {"imdbId": "123", "tmdbId": "10"}))
-        self.assertEqual(identity(result, {}), (8, "Original (2000)", 11, "tt123", "imdb"))
+        self.assertIsNone(identity(result, {}))
+        self.assertEqual(identity(result, {}, "Original (2001)"), (8, "Original (2000)", 11, "tt123", "imdb"))
 
     def test_review_guard_and_title_binding(self):
         row = dict(id=1, title="Example (1980)", date="2000-04-21", status="linked",

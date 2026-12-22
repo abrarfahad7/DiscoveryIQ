@@ -8,6 +8,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -105,7 +106,14 @@ def audit(folder):
                 print(json.dumps(record), file=out, flush=True)
 
 
-def identity(record, reviewed):
+def words(text):
+    # A secondary veto, never an affirmative match. Catalog IDs can be reassigned.
+    normalized = unicodedata.normalize("NFKD", text.casefold())
+    return set(re.findall(r"[a-z0-9]+", normalized)) - set(
+        "and the a an of in to is la le des der die el das il los i l au de un".split())
+
+
+def identity(record, reviewed, source_title=""):
     # An explicit null review vetoes a suspect source match. Never infer a remake
     # from proximity alone, or attach an ID to another edition of the catalog.
     key = str(record["id"])
@@ -120,12 +128,19 @@ def identity(record, reviewed):
     if (record["status"] != "linked" or not year or not released.isdigit()
             or abs(int(year[1]) - int(released)) > 3):
         return None
+    candidates = f"{source_title} {record['name']} {record.get('original') or ''}"
+    if not words(title[:year.start()]) & words(candidates):
+        return None
     return (record["id"], title, record["tmdb"], record["imdb"], "imdb")
 
 
 def install(folder):
     records = {r["id"]: r for r in map(json.loads, (folder / "identities.jsonl")
                                        .read_text(encoding="utf8").splitlines())}
+    source(folder)  # Verify the archive again before reading the newer titles.
+    with zipfile.ZipFile(folder / ARCHIVE) as archive:
+        with archive.open("ml-32m/movies.csv") as file:
+            titles = {int(r["movieId"]): r["title"] for r in csv.DictReader(io.TextIOWrapper(file, encoding="utf8"))}
     path = folder / "reviewed.json"
     reviewed = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
     with connect() as db:
@@ -134,7 +149,7 @@ def install(folder):
             raise ValueError("Catalog changed or audit is incomplete")
         if any(r["status"] == "error" for r in records.values()):
             raise ValueError("Retry provider errors before installing")
-        rows = [m for r in records.values() if (m := identity(r, reviewed))]
+        rows = [m for i, r in records.items() if (m := identity(r, reviewed, titles.get(i, "")))]
         if len(rows) < len(movies) * 0.9:
             raise ValueError("Unexpectedly low coverage. Check source data before replacing matches.")
         db.execute("lock table movie_identities in exclusive mode")
