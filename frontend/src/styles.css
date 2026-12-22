@@ -34,6 +34,7 @@ dialog {
 * {
   box-sizing: border-box;
 }
+.dashboard,
 .experiment {
   margin-bottom: 16px;
   background: var(--tint, #eeeae3);

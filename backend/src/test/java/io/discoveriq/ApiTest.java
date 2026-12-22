@@ -34,6 +34,22 @@ class ApiTest {
     }
 
     @Test
+    void watchedItemsArePrivateAndExcluded() throws Exception {
+        var item = "/api/users/10001/library/2";
+        for (int i=0; i<2; i++) {
+            api.perform(put(item).contentType("application/json").content("""
+                {"label":"Watched","selected":true}
+                """)).andExpect(status().isOk());
+        }
+        api.perform(get("/api/users/10001/library")).andExpect(jsonPath("$.items.length()").value(1));
+        api.perform(get("/api/users/10002/library")).andExpect(jsonPath("$.items.length()").value(0));
+        api.perform(get("/api/users/10001/recommendations")).andExpect(jsonPath("$[0].id").value(1));
+        api.perform(put(item).contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+        api.perform(put("/api/profiles").contentType("application/json").content("{\"name\":\"Sky\"}"))
+            .andExpect(jsonPath("$.name").value("Sky"));
+    }
+
+    @Test
     void chartFilters() throws Exception {
         db.update("insert into release_info(movie_id,language,countries) values (2,'en',array['US'])");
         db.update("insert into charts values ('popular',1,2)");

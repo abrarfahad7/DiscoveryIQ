@@ -14,10 +14,9 @@ export type State = {
 };
 export type Entry = Movie & State;
 export type Page = { items: Movie[]; total: number };
+const requested = Number(new URLSearchParams(location.search).get("profile"));
 export const profile =
-  new URLSearchParams(location.search).get("profile") === "10002"
-    ? 10002
-    : 10001;
+  Number.isSafeInteger(requested) && requested >= 10001 ? requested : 10001;
 export const user = "/users/" + profile;
 export const empty = { liked: false, saved: false, dismissed: false };
 

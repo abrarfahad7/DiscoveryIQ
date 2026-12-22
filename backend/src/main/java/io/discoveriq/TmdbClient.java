@@ -47,7 +47,7 @@ class TmdbClient {
     Optional<Media> byIdentity(Identity identity) {
         if (!enabled()) return Optional.empty();
         return cache.get("identity:" + identity.tmdbId() + ":" + identity.imdbId(), key -> {
-            var item = request("/movie/{id}?language=en-US&append_to_response=credits,videos", identity.tmdbId());
+            var item = request("/movie/{id}?language=en-US&append_to_response=credits,videos,watch/providers", identity.tmdbId());
             if (item.path("id").asInt() != identity.tmdbId() || item.path("adult").asBoolean()) {
                 return Optional.empty();
             }
@@ -60,7 +60,9 @@ class TmdbClient {
 
     record Actor(String name, String character) {}
     record Media(int tmdbId, String poster, String backdrop, String overview,
-                 double rating, int votes, int runtime, List<Actor> cast, String trailer) {}
+                 double rating, int votes, int runtime, List<Actor> cast, String trailer,
+                 List<String> directors, List<Streaming> streaming) {}
+    record Streaming(String country, List<String> services) {}
 
     boolean enabled() { return client != null; }
 
@@ -158,10 +160,25 @@ class TmdbClient {
             trailer = "https://www.youtube.com/watch?v=" + key;
             if (video.path("official").asBoolean()) break;
         }
+        List<String> directors = new ArrayList<>();
+        for (var person : item.path("credits").path("crew")) {
+            if ("Director".equals(person.path("job").asText())) directors.add(person.path("name").asText());
+        }
+        List<Streaming> streaming = new ArrayList<>();
+        var regions = item.path("watch/providers").path("results");
+        regions.fieldNames().forEachRemaining(country -> {
+            List<String> services = new ArrayList<>();
+            for (var provider : regions.path(country).path("flatrate")) {
+                services.add(provider.path("provider_name").asText());
+            }
+            if (!services.isEmpty() && country.matches("[A-Z]{2}")) {
+                streaming.add(new Streaming(country, List.copyOf(services)));
+            }
+        });
         return new Media(item.path("id").asInt(), image(item,"poster_path","w500"),
                 image(item,"backdrop_path","w1280"), item.path("overview").asText(""),
                 item.path("vote_average").asDouble(), item.path("vote_count").asInt(),
-                item.path("runtime").asInt(), List.copyOf(actors), trailer);
+                item.path("runtime").asInt(), List.copyOf(actors), trailer, List.copyOf(directors), List.copyOf(streaming));
     }
 
     private static String image(JsonNode movie, String field, String size) {

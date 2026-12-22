@@ -21,6 +21,7 @@ import { useImpressions } from "./useImpressions";
 import { api, title, useQuery, user, year, profile } from "./api";
 import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
+import { Dashboard, Organize, useShelf } from "./Library";
 import { Assistant } from "./Assistant";
 import { Experiment } from "./Experiment";
 import {
@@ -59,6 +60,8 @@ function App() {
   const [genre, setGenre] = useState("");
   const [page, setPage] = useState(0);
   const [revision, refresh] = useState(0);
+  const shelf = useShelf(revision, () => refresh((v) => v + 1));
+  const [collection, choose] = useState("");
   const [slide, setSlide] = useState(0);
   const [active, open] = useState<Movie>();
   const enabled = useQuery<boolean>("/tmdb/enabled").data === true;
@@ -195,12 +198,15 @@ function App() {
         filter
       ],
   );
+  const selected = shelf.labels.includes(collection) ? collection : "";
   const movies =
     view === "Discover"
       ? picks.filter((m) => m.id !== hero?.id)
       : view === "Explore"
         ? search.data?.items
-        : filtered;
+        : selected
+          ? shelf.items.filter((i) => i.label === selected)
+          : filtered;
   const current = active && state(active);
   const feedback = (
     <>
@@ -265,8 +271,8 @@ function App() {
           >
             {dark ? <Sun /> : <Moon />}
           </button>
-          <span className="avatar" title={"Demo profile " + profile}>
-            {profile === 10001 ? "D1" : "D2"}
+          <span className="avatar" title={"Profile " + profile}>
+            {profile < 11000 ? "D" + (profile - 10000) : "Me"}
           </span>
         </div>
       </header>
@@ -456,20 +462,23 @@ function App() {
         )}
         {view === "My library" && <Experiment />}
         {view === "My library" && (
-          <p className="sub">
-            Demo profile {profile} ·{" "}
-            <a href={profile === 10001 ? "/?profile=10002" : "/"}>
-              Switch demo profile
-            </a>
-          </p>
+          <Dashboard
+            shelf={shelf}
+            entries={entries}
+            current={selected}
+            select={choose}
+          />
         )}
         {view === "My library" && (
           <div className="tabs">
             {filters.map((f) => (
               <button
                 key={f}
-                aria-pressed={filter === f}
-                onClick={() => setFilter(f)}
+                aria-pressed={!selected && filter === f}
+                onClick={() => {
+                  choose("");
+                  setFilter(f);
+                }}
               >
                 {f}
               </button>
@@ -558,7 +567,18 @@ function App() {
           </div>
         ) : (
           <section className="grid">
-            {movies.map((m) => card(m, view === "Discover"))}
+            {movies.map((m) =>
+              view === "My library" && selected && "added" in m ? (
+                <div key={m.id}>
+                  {card(m)}
+                  <small>
+                    {new Date(String(m.added)).toLocaleDateString()}
+                  </small>
+                </div>
+              ) : (
+                card(m, view === "Discover")
+              ),
+            )}
           </section>
         )}
         {view === "Discover" && seed && !!suggestions?.length && (
@@ -695,6 +715,12 @@ function App() {
             ) : (
               <MovieExtras enabled={enabled} data={details.data} />
             )}
+            <Organize
+              key={active.id}
+              movie={active}
+              media={details.data}
+              shelf={shelf}
+            />
             <h3>More like this</h3>
             {similar.error ? (
               <p>Could not load similar titles.</p>

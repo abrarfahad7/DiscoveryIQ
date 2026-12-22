@@ -13,6 +13,8 @@ type Metadata = {
   runtime: number;
   cast: { name: string; character: string }[];
   trailer: string | null;
+  directors?: string[];
+  streaming?: { country: string; services: string[] }[];
 };
 export type MediaResult = {
   tmdb: Metadata | null;
@@ -108,6 +110,7 @@ export function MovieExtras({
   data?: MediaResult;
   enabled: boolean;
 }) {
+  const [country, region] = useState(localStorage.getItem("region") || "US");
   const movie = data?.tmdb;
   if (!enabled) return null;
   if (!data) return <p>Looking up movie details…</p>;
@@ -143,6 +146,48 @@ export function MovieExtras({
           View on TMDB <ExternalLink size={15} />
         </a>
       </div>
+      {movie.streaming && (
+        <div className="tools">
+          <select
+            aria-label="Streaming region"
+            value={country}
+            onChange={(e) => {
+              region(e.target.value);
+              localStorage.setItem("region", e.target.value);
+            }}
+          >
+            {[
+              ...new Set([
+                country,
+                "US",
+                "CA",
+                ...movie.streaming.map((r) => r.country),
+              ]),
+            ]
+              .sort()
+              .map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+          </select>
+          <span>
+            {movie.streaming
+              .find((r) => r.country === country)
+              ?.services.join(" · ") || "No subscription listings"}
+          </span>
+          <a
+            href={
+              "https://www.themoviedb.org/movie/" +
+              movie.tmdbId +
+              "/watch?locale=" +
+              country
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            Availability by JustWatch via TMDB ↗
+          </a>
+        </div>
+      )}
       {movie.cast.length > 0 && (
         <>
           <h3>Cast</h3>

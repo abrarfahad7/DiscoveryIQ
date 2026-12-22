@@ -104,6 +104,7 @@ class DiscoveryApi {
             from catalog c left join scores s on s.candidate=c.id
             left join votes v on v.movie_id=c.id
             where not exists(select from history where movie_id=c.id)
+              and not exists(select from collection_items where user_id=:uid and label='Watched' and movie_id=c.id)
             )
             select *, score>0 as personalized from ranked
             order by score - greatest(repetition-3,0)*0.03 desc, votes desc nulls last, id limit :limit
