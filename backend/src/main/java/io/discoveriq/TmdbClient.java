@@ -133,6 +133,10 @@ class TmdbClient {
         return new ResponseStatusException(SERVICE_UNAVAILABLE, "TMDB temporarily unavailable");
     }
 
+    JsonNode season(int id, int season) {
+        return request("/tv/{id}/season/{season}?language=en-US",id,season).path("episodes");
+    }
+
     private JsonNode request(String path, Object... args) {
         throttle();
         try {

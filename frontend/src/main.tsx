@@ -22,6 +22,7 @@ import { api, title, useQuery, user, year, profile } from "./api";
 import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
 import { Dashboard, Organize, useShelf } from "./Library";
+import { Continue, Episodes } from "./Series";
 import { World, defaults } from "./World";
 import { Online } from "./Online";
 import { Assistant } from "./Assistant";
@@ -508,6 +509,7 @@ function App() {
             space”. Matches use titles and genres.
           </p>
         )}
+        {view === "My library" && <Continue open={open} revision={revision} />}
         {view === "My library" && <Experiment />}
         {view === "My library" && (
           <Dashboard
@@ -773,6 +775,14 @@ function App() {
                       active.kind ?? (active.id >= 1500000000 ? "tv" : "movie"),
                   }
                 }
+              />
+            )}
+            {active.id >= 1500000000 && (
+              <Episodes
+                key={active.id}
+                movie={active}
+                media={details.data}
+                changed={() => refresh((n) => n + 1)}
               />
             )}
             <Organize

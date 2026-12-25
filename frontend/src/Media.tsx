@@ -13,6 +13,9 @@ type Metadata = {
   runtime: number;
   cast: { name: string; character: string }[];
   trailer: string | null;
+  status?: string;
+  episodes?: number;
+  seasons?: number;
   directors?: string[];
   streaming?: { country: string; services: string[] }[];
 };

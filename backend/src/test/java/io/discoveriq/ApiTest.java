@@ -74,6 +74,24 @@ class ApiTest {
     }
 
     @Test
+    void episodeProgressIsReversibleAndPerProfile() throws Exception {
+        db.update("insert into movies values(1500000001,'Example (2025)','tv')");
+        db.update("insert into movie_identities(movie_id,catalog_title,tmdb_id,method,kind) values(1500000001,'Example',1,'tmdb','tv')");
+        db.update("insert into episodes(series,season,number,title) values(1500000001,1,1,'Pilot')");
+        String list="/api/users/10001/series";
+        String path=list+"/1500000001/1";
+        api.perform(put(path+"/1").contentType("application/json").content("{\"watched\":true}"))
+            .andExpect(status().isOk());
+        api.perform(get(path)).andExpect(jsonPath("$[0].watched").value(true));
+        api.perform(get(list)).andExpect(jsonPath("$[0].completed").value(1));
+        api.perform(get("/api/users/10002/series")).andExpect(jsonPath("$.length()").value(0));
+        api.perform(put(path+"/1").contentType("application/json").content("{\"watched\":false}"))
+            .andExpect(status().isOk());
+        api.perform(get(list)).andExpect(jsonPath("$.length()").value(0));
+        api.perform(get(path+"/0")).andExpect(status().is4xxClientError());
+    }
+
+    @Test
     void chartFilters() throws Exception {
         db.update("insert into release_info(movie_id,language,countries) values (2,'en',array['US'])");
         db.update("insert into charts values ('popular',1,2)");
