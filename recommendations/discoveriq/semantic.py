@@ -12,6 +12,7 @@ import onnxruntime as ort
 from fastapi import FastAPI, Query, Body
 from .assistant import answer
 from .remote import router
+from . import sync
 from tokenizers import Tokenizer
 
 from .data import connect
@@ -79,16 +80,19 @@ async def monitor(app):
 async def lifespan(app):
     app.state.index = Index(Encoder(), persistent=True)
     task = asyncio.create_task(monitor(app))
+    scheduler = asyncio.create_task(sync.scheduled())
     try:
         yield
     finally:
         task.cancel()
+        scheduler.cancel()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
 app.include_router(router)
+app.include_router(sync.router)
 
 
 @app.get("/search")

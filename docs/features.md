@@ -1,5 +1,7 @@
 # Local feature guide
 
+For Phase 15 use [global setup](global.md) instead of the historical catalog refresh steps below.
+
 Start with [local setup](../README.md#local-setup), migrations through V9 and the [Python dependencies](../recommendations/README.md). Use the same database settings in the app and Python processes. Keep the database, downloads and tokens outside the repository. The app has no authentication. Anyone with access to this loopback app can open any profile.
 
 ## A first session
@@ -24,13 +26,13 @@ The first command streams the checksum-verified [MovieLens 32M archive](https://
 
 The backfill command retrieves missing facts for verified identities in batches of 100. Reruns skip completed movies. It leaves chart positions and profile data untouched.
 
-The Windows launcher checks chart freshness on start with a token. Other installations can run the daily command on startup. It refreshes the first page of each chart when stale. Upcoming excludes titles already released by their primary date and may be empty. Old titles remain available to lists. Rerun the modern command for a new metadata snapshot. Language, country and TMDB score filters only include records with imported facts. Live details may be newer. Restart the semantic service after catalog updates so its index includes added titles.
+The former Phase 10 launcher checked chart freshness on start with a token. Other installations can run the daily command on startup. It refreshes the first page of each chart when stale. Upcoming excludes titles already released by their primary date and may be empty. Old titles remain available to lists. Rerun the modern command for a new metadata snapshot. Language, country and TMDB score filters only include records with imported facts. Live details may be newer. Restart the semantic service after catalog updates so its index includes added titles.
 
 ## Local assistant
 
 Start Ollama on 127.0.0.1 port 11434 with OLLAMA_NO_CLOUD=1, pull qwen2.5:1.5b once and set LOCAL_CHAT=1 before starting the FastAPI encoder. The prepared Windows launcher checks for .tools/ollama/ollama.exe alongside the repository and uses the models directory under the local DiscoverIQ data folder. Keep the model files out of Git.
 
-The last four prompts travel to Spring and FastAPI on loopback. The encoder ranks local titles and genres. Simple English rules support one genre or mood, after/since/before years and TMDB score thresholds. Reset to replace an earlier genre. Scores are out of ten, distinct from MovieLens ratings. IMDb scores are unavailable. The model explains the first match using the available summary. It may make mistakes. Without Ollama the same matches have a fixed explanation. Without the encoder use Title search. TMDB, poster images, external trailer links and initial downloads require network access.
+The last four prompts travel to Spring and FastAPI on loopback. The encoder ranks local titles, genres and short plot excerpts. Simple English rules support one genre or mood, after/since/before years and TMDB score thresholds. Reset to replace an earlier genre. Scores are out of ten, distinct from MovieLens ratings. IMDb scores are unavailable. The model explains the first match using the available summary. It may make mistakes. Without Ollama the same matches have a fixed explanation. Without the encoder use Title search. TMDB, poster images, external trailer links and initial downloads require network access.
 
 ## API examples
 

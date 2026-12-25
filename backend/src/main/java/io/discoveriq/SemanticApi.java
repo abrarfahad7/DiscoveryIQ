@@ -37,6 +37,35 @@ class SemanticApi {
         }
     }
 
+    @PutMapping("/api/expand")
+    Integer expand(@RequestBody java.util.Map<String,Object> filters) {
+        try {
+            return chat.post().uri("/expand").body(filters).retrieve().body(Integer.class);
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Filter lookup unavailable");
+        }
+    }
+
+    record Refresh(boolean running, boolean error) {}
+
+    @GetMapping("/api/refresh")
+    Refresh status() {
+        try {
+            return client.get().uri("/refresh").retrieve().body(Refresh.class);
+        } catch (RestClientException e) {
+            return new Refresh(false,true);
+        }
+    }
+
+    @PutMapping("/api/refresh")
+    Refresh refresh() {
+        try {
+            return client.put().uri("/refresh").retrieve().body(Refresh.class);
+        } catch (RestClientException e) {
+            return new Refresh(false,true);
+        }
+    }
+
     record Lookup(@NotBlank @Size(max=200) String text) {}
 
     @PutMapping("/api/lookup")

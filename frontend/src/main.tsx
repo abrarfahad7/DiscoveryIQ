@@ -23,6 +23,7 @@ import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
 import { Dashboard, Organize, useShelf } from "./Library";
 import { Continue, Episodes } from "./Series";
+import { Refresh } from "./Refresh";
 import { World, defaults } from "./World";
 import { Online } from "./Online";
 import { Assistant } from "./Assistant";
@@ -109,6 +110,7 @@ function App() {
             size: "24",
           })
       : "",
+    revision,
   );
   const similar = useQuery<Movie[]>(
     active ? "/movies/" + active.id + "/similar" : "",
@@ -385,6 +387,7 @@ function App() {
         )}
         {view === "Explore" && !semantic && (
           <World
+            more={enabled && !term ? () => refresh((n) => n + 1) : undefined}
             options={options}
             genre={genre}
             change={(v) => {
@@ -483,6 +486,7 @@ function App() {
               <option value="alpha">Title A–Z</option>
             </select>
             <small>{search.data?.total?.toLocaleString()} titles</small>
+            {enabled && <Refresh done={() => refresh((n) => n + 1)} />}
           </div>
         )}
         {view === "Explore" &&
@@ -506,7 +510,7 @@ function App() {
         {view === "Explore" && semantic && (
           <p className="sub">
             Describe a movie in the search bar, like “a funny adventure in
-            space”. Matches use titles and genres.
+            space”. Matches use titles, genres and plot summaries.
           </p>
         )}
         {view === "My library" && <Continue open={open} revision={revision} />}

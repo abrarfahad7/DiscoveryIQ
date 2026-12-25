@@ -1,3 +1,6 @@
+import { useState, useEffect } from "react";
+import { api } from "./api";
+
 export const defaults = {
   since: "",
   sort: "id",
@@ -55,12 +58,21 @@ export function World({
   change,
   reset,
   genre,
+  more,
 }: {
+  more?: () => void;
   options: Options;
   change: (v: Options) => void;
   reset: (v: Options, g: string) => void;
   genre: string;
 }) {
+  const [pending, setPending] = useState(false);
+  const [message, say] = useState("");
+  const [page, next] = useState(1);
+  useEffect(() => {
+    next(1);
+    say("");
+  }, [options, genre]);
   return (
     <div className="world">
       <div className="tools">
@@ -124,6 +136,40 @@ export function World({
             </select>
           ))}
         </div>
+        {more && !options.shelf && (
+          <div className="tools">
+            <button
+              disabled={pending || page > 100}
+              onClick={async () => {
+                setPending(true);
+                say("");
+                try {
+                  const count = await api<number>("/expand", {
+                    ...options,
+                    genre,
+                    page,
+                  });
+                  next(page + 1);
+                  more();
+                  say(
+                    "Checked " +
+                      count +
+                      " titles. Only matching titles are shown.",
+                  );
+                } catch {
+                  say("Could not update metadata. Try again.");
+                } finally {
+                  setPending(false);
+                }
+              }}
+            >
+              {pending
+                ? "Checking TMDB…"
+                : "Find more with these filters on TMDB"}
+            </button>
+            <span role="status">{message}</span>
+          </div>
+        )}
         <small>
           Filters use known metadata. Runtime, series status and US subscription
           listings fill in as details refresh. Availability by JustWatch via

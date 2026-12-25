@@ -1,6 +1,6 @@
 # DiscoverIQ
 
-Personal movie discovery and recommendation research. Browse personalized recommendations, search with natural language, compare similar movies and maintain independent libraries for named profiles. The application runs locally. No AWS account, public deployment or external inference API is needed.
+Personal movie and TV discovery with local recommendations. Browse personalized recommendations, search with natural language, compare similar movies and maintain independent libraries for named profiles. The application runs locally. No AWS account, public deployment or external inference API is needed.
 
 ![DiscoverIQ with synthetic movies and original fallback art](docs/demo/discover.jpg)
 
@@ -116,5 +116,6 @@ Invoke-RestMethod "$api/users/10001/ratings"
 12. Local conversational search and optional Ollama explanations
 13. Watched history, named profiles, lists, favorite people and streaming availability
 14. Reproducible timings, design diagrams and [portfolio notes](docs/portfolio.md)
+15. [Global catalog, multilingual search, episode progress and updates](docs/global.md)
 
 See [the local feature guide](docs/features.md) for setup, privacy boundaries and API examples.

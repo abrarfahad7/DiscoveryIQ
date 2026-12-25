@@ -128,17 +128,7 @@ try {
         $web.Id | Set-Content "$homeDir\web.pid"
         if (!(Wait-Endpoint "$api/api/genres" 45)) { throw "Check $homeDir\web.log" }
     }
-    if (Test-Path $tokenFile) {
-        try {
-            $env:TMDB_READ_TOKEN = Unprotect-LocalToken (Get-Content -LiteralPath $tokenFile)
-            Push-Location "$root\recommendations"
-            try {
-                & $python -m discoveriq.releases --daily 2> "$homeDir\charts.log"
-                if ($LASTEXITCODE) { Write-Warning 'Keeping previous movie charts.' }
-            } finally { Pop-Location }
-        } catch { Write-Warning 'Keeping previous movie charts.' }
-        finally { Remove-Item Env:TMDB_READ_TOKEN -ErrorAction SilentlyContinue }
-    }
+    # The encoder schedules daily and weekly catalog updates in the background.
     Write-Host "DiscoverIQ is running at $api"
     if (Test-Path "$tools\ollama\ollama.exe") {
         $env:OLLAMA_HOST = '127.0.0.1:11434'
