@@ -26,7 +26,7 @@ import { Continue, Episodes } from "./Series";
 import { Refresh } from "./Refresh";
 import { World, defaults } from "./World";
 import { Online } from "./Online";
-import { Assistant } from "./Assistant";
+import { Assistant, type Answer } from "./Assistant";
 import { Experiment } from "./Experiment";
 import {
   Artwork,
@@ -48,6 +48,7 @@ function App() {
   const [filter, setFilter] = useState<Filter>("Saved");
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
+  const [answer, setAnswer] = useState<Answer>();
   const [semantic, setSemantic] = useState(false);
   const [dark, setDark] = useState(localStorage.getItem("theme") === "night");
   useEffect(() => {
@@ -99,8 +100,8 @@ function App() {
       !feed.data?.some((p) => p.id === m.id),
   );
   const genres = useQuery<string[]>("/genres", revision);
-  const search = useQuery<Page>(
-    view === "Explore"
+  const catalog = useQuery<Page>(
+    view === "Explore" && !answer
       ? (semantic && term ? "/semantic?" : "/movies?") +
           new URLSearchParams({
             title: term,
@@ -112,6 +113,18 @@ function App() {
       : "",
     revision,
   );
+  const visibleAnswer =
+    genre && answer && answer !== "pending"
+      ? {
+          ...answer,
+          items: answer.items.filter((m) => m.genres.includes(genre)),
+        }
+      : answer;
+  const matches =
+    visibleAnswer === "pending" ? undefined : visibleAnswer?.items;
+  const search: { data?: Page; error?: boolean } = matches
+    ? { data: { items: matches, total: matches.length } }
+    : catalog;
   const similar = useQuery<Movie[]>(
     active ? "/movies/" + active.id + "/similar" : "",
   );
@@ -127,6 +140,7 @@ function App() {
   }, [active]);
 
   function navigate(next: View) {
+    setAnswer(undefined);
     setView(next);
     setQuery("");
     setTerm("");
@@ -256,6 +270,7 @@ function App() {
               aria-label="Search movies"
               onChange={(e) => {
                 setView("Explore");
+                setAnswer(undefined);
                 setQuery(e.target.value);
                 setPage(0);
                 window.scrollTo(0, 0);
@@ -368,6 +383,7 @@ function App() {
             <button
               aria-pressed={!semantic}
               onClick={() => {
+                setAnswer(undefined);
                 setSemantic(false);
                 setPage(0);
               }}
@@ -506,11 +522,22 @@ function App() {
               open={open}
             />
           )}
-        {view === "Explore" && semantic && <Assistant open={open} />}
         {view === "Explore" && semantic && (
+          <Assistant
+            key={query}
+            open={open}
+            answer={visibleAnswer}
+            change={(next) => {
+              setPage(0);
+              setAnswer(next);
+            }}
+          />
+        )}
+        {matches && (
           <p className="sub">
-            Describe a movie in the search bar, like “a funny adventure in
-            space”. Matches use titles, genres and plot summaries.
+            {matches.length} assistant{" "}
+            {matches.length === 1 ? "match" : "matches"}
+            {genre ? " in " + genre : ""}
           </p>
         )}
         {view === "My library" && <Continue open={open} revision={revision} />}
@@ -610,7 +637,9 @@ function App() {
               {view === "My library"
                 ? "Nothing here yet."
                 : view === "Explore"
-                  ? "No matches. Try another title or genre."
+                  ? matches
+                    ? "No matches. Try another description, change the genre or reset."
+                    : "No matches. Try another title or genre."
                   : hero
                     ? ""
                     : "No picks available yet."}

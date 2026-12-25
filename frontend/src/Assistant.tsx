@@ -1,12 +1,26 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, title, type Movie } from "./api";
 
-type Result = { reply: string; items: (Movie & { score: number | null })[] };
-export function Assistant({ open }: { open: (movie: Movie) => void }) {
+export type Result = {
+  reply: string;
+  items: (Movie & { score: number | null })[];
+};
+export type Answer = Result | "pending" | undefined;
+export function Assistant({
+  open,
+  answer,
+  change,
+}: {
+  open: (movie: Movie) => void;
+  answer: Answer;
+  change: (answer: Answer) => void;
+}) {
   const [history, setHistory] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<Result>();
-  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const busy = answer === "pending";
+  const result = busy ? undefined : answer;
   const [failed, setFailed] = useState(false);
   return (
     <section className="experiment">
@@ -24,18 +38,24 @@ export function Assistant({ open }: { open: (movie: Movie) => void }) {
           e.preventDefault();
           if (!query.trim() || busy) return;
           const turns = [...history, query.trim()].slice(-4);
-          setBusy(true);
+          const ctrl = new AbortController();
+          request.current = ctrl;
+          change("pending");
           setFailed(false);
           try {
-            setResult(
-              await api<Result>("/assistant", { text: turns.join("\n") }),
+            const next = await api<Result>(
+              "/assistant",
+              { text: turns.join("\n") },
+              ctrl.signal,
             );
+            if (ctrl.signal.aborted) return;
+            change(next);
             setHistory(turns);
             setQuery("");
           } catch {
+            if (ctrl.signal.aborted) return;
+            change(undefined);
             setFailed(true);
-          } finally {
-            setBusy(false);
           }
         }}
       >
@@ -54,7 +74,7 @@ export function Assistant({ open }: { open: (movie: Movie) => void }) {
           disabled={busy}
           onClick={() => {
             setHistory([]);
-            setResult(undefined);
+            change(undefined);
             setQuery("");
             setFailed(false);
           }}
