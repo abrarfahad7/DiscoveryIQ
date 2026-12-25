@@ -29,6 +29,14 @@ class SemanticApi {
     record Match(int id, String title, java.util.List<String> genres, Double score) {}
     record Answer(String reply, java.util.List<Match> items) {}
 
+    void prepare(int seed) {
+        try {
+            client.put().uri("/neighbors/{id}",seed).retrieve().toBodilessEntity();
+        } catch (RestClientException ignored) {
+            // Similar titles can still use the stored graph or genre overlap offline.
+        }
+    }
+
     record Lookup(@NotBlank @Size(max=200) String text) {}
 
     @PutMapping("/api/lookup")

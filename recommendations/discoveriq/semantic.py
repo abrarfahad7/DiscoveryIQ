@@ -1,5 +1,8 @@
 """Loopback-only semantic retrieval. Never send catalog data to the model host."""
 from contextlib import asynccontextmanager
+import asyncio
+import logging
+from .retrieval import Index
 from hashlib import sha256
 from pathlib import Path
 from urllib.request import urlopen
@@ -14,8 +17,8 @@ from tokenizers import Tokenizer
 from .data import connect
 from .model import unit
 
-BASE = "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/"
-ROOT = Path("data/minilm")
+BASE = "https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900/"
+ROOT = Path("data/multilingual")
 
 
 def artifact(filename, remote, digest):
@@ -23,7 +26,7 @@ def artifact(filename, remote, digest):
     path = ROOT / filename
     if not path.exists():
         with urlopen(BASE + remote, timeout=90) as response:
-            content = response.read(32_000_000)
+            content = response.read(130_000_000)
         if sha256(content).hexdigest() != digest:
             raise ValueError("Model download failed integrity check")
         path.write_bytes(content)
@@ -35,13 +38,13 @@ def artifact(filename, remote, digest):
 class Encoder:
     def __init__(self):
         self.tokens = Tokenizer.from_file(artifact("tokenizer.json", "tokenizer.json",
-            "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0"))
+            "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441"))
         self.tokens.enable_padding()
-        self.tokens.enable_truncation(max_length=96)
+        self.tokens.enable_truncation(max_length=32)
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2
+        opts.intra_op_num_threads = 6
         self.session = ort.InferenceSession(artifact("model.onnx", "onnx/model_quantized.onnx",
-            "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1"),
+            "66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc"),
             sess_options=opts, providers=["CPUExecutionProvider"])
 
     def encode(self, texts):
@@ -53,60 +56,33 @@ class Encoder:
         return unit((hidden * mask[:, :, None].astype(np.float32)).sum(axis=1))
 
 
-class Index:
-    def __init__(self, encoder):
-        self.encoder = encoder
-        with connect() as db:
-            self.movies = db.execute("select id,title,genres from catalog order by id").fetchall()
-            self.vector = db.execute("select to_regclass('movie_vectors') is not null").fetchone()[0]
-        if not self.movies:
-            raise ValueError("Import movies before starting semantic search")
-        texts = [f"{title}. A {', '.join(genres)} movie." for _, title, genres in self.movies]
-        self.matrix = np.vstack([encoder.encode(texts[i:i+32]) for i in range(0, len(texts), 32)])
-        self.publish()
+def update(app):
+    index = app.state.index
+    with connect() as db:
+        count = db.execute("select count(*) from movies").fetchone()[0]
+    if count != len(index.movies):
+        app.state.index = Index(index.encoder, persistent=True)
+    else:
+        index.feedback()
 
-    def publish(self):
-        with connect() as db, db.cursor() as cur:
-            cur.execute("select pg_advisory_xact_lock(60403885)")
-            if self.vector:
-                cur.execute("delete from movie_vectors")
-                with cur.copy("copy movie_vectors from stdin") as copy:
-                    for movie, vec in zip(self.movies, self.matrix):
-                        copy.write_row((movie[0], str(vec.tolist())))
-            cur.execute("delete from content_neighbors")
-            with cur.copy("copy content_neighbors from stdin") as copy:
-                for i in range(0, len(self.movies), 128):
-                    scores = self.matrix[i:i+128] @ self.matrix.T
-                    for j, row in enumerate(scores, start=i):
-                        row[j] = -1
-                        for k in np.argsort(-row, kind="stable")[:30]:
-                            if row[k] > 0:
-                                copy.write_row((self.movies[j][0], self.movies[k][0], float(row[k])))
 
-    def search(self, text, genre, page, size):
-        vec = self.encoder.encode([text])[0]
-        if self.vector:
-            with connect() as db:
-                rows = db.execute("""
-                    select id,title,genres from catalog c join movie_vectors v on v.movie_id=c.id
-                    where (%s='' or %s=any(c.genres))
-                    order by (strpos(lower(title),lower(%s))>0) desc,
-                             embedding <=> %s::vector,id limit 120
-                    """, (genre, genre, text, str(vec.tolist()))).fetchall()
-        else:
-            scores = self.matrix @ vec
-            valid = [i for i, m in enumerate(self.movies) if not genre or genre in m[2]]
-            valid.sort(key=lambda i: (text.lower() not in self.movies[i][1].lower(), -scores[i]))
-            rows = [self.movies[i] for i in valid[:120]]
-        return dict(total=len(rows), page=page, size=size, items=[
-            dict(id=i, title=t, genres=g) for i,t,g in rows[page*size:(page+1)*size]
-        ])
+async def monitor(app):
+    while True:
+        await asyncio.sleep(30)
+        try:
+            await asyncio.to_thread(update, app)
+        except Exception:
+            logging.exception("Search index refresh failed")
 
 
 @asynccontextmanager
 async def lifespan(app):
-    app.state.index = Index(Encoder())
-    yield
+    app.state.index = Index(Encoder(), persistent=True)
+    task = asyncio.create_task(monitor(app))
+    try:
+        yield
+    finally:
+        task.cancel()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -126,6 +102,12 @@ def assistant(text: str = Body(embed=True, min_length=1, max_length=600)):
     return answer(app.state.index, text)
 
 
+@app.put("/neighbors/{seed}")
+def prepare(seed: int):
+    app.state.index.neighbors(seed)
+    return True
+
+
 @app.get("/health")
 def health():
-    return {"engine": "pgvector" if app.state.index.vector else "numpy"}
+    return {"engine": "pgvector" if app.state.index.vector else "faiss", "titles":len(app.state.index.movies)}

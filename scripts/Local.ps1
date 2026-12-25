@@ -12,6 +12,9 @@ $encoder = 'http://127.0.0.1:8001'
 $env:POSTGRES_USER = 'discover'
 $env:POSTGRES_DB = 'discoveriq'
 $env:DB_PORT = '55439'
+$env:DISCOVER_CACHE = Join-Path $homeDir 'index'
+$env:PYTHONUTF8 = '1'
+$env:OMP_NUM_THREADS = '4'
 
 function Test-Endpoint([string]$Url) {
     try {
@@ -153,7 +156,7 @@ try {
         }
         $service = Start-Process $python -WindowStyle Hidden -WorkingDirectory "$root\recommendations" -ArgumentList '-m','uvicorn','discoveriq.semantic:app','--port','8001','--no-access-log' -PassThru -RedirectStandardError "$homeDir\encoder.log"
         $service.Id | Set-Content "$homeDir\encoder.pid"
-        if (!(Wait-Endpoint "$encoder/health" 120)) { throw "Check $homeDir\encoder.log" }
+        if (!(Wait-Endpoint "$encoder/health" 1200)) { throw "Check $homeDir\encoder.log" }
     }
     Write-Host 'Semantic search ready'
 } finally {

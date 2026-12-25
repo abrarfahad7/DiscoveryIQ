@@ -16,7 +16,10 @@ class DiscoveryApi {
 
     private final FeedCache cache;
 
-    DiscoveryApi(JdbcClient db, FeedCache cache) {
+    private final SemanticApi semantic;
+
+    DiscoveryApi(JdbcClient db, FeedCache cache, SemanticApi semantic) {
+        this.semantic = semantic;
         this.cache = cache;
         this.db = db;
     }
@@ -91,22 +94,40 @@ class DiscoveryApi {
                 select movie_id, 0.12 from taste join movie_genres using(genre) where user_id=:uid
                 union all
                 select n.candidate, n.weight*0.15 * case when h.hidden or h.low then -0.4 else 1 end from content_neighbors n join history h on n.seed=h.movie_id
-                where :hybrid and (h.positive or h.hidden or h.low)
+                where (:hybrid or n.seed>=1000000000) and (h.positive or h.hidden or h.low)
+                union all
+                select p.movie_id,0.35 from favorites f join title_people p using(role,name)
+                where f.user_id=:uid
+                union all
+                select regional.movie_id,0.06 from (
+                    select distinct f.language from history h join release_info f using(movie_id)
+                    where h.positive and not h.hidden and not h.low
+                ) langs cross join lateral (
+                    select movie_id from release_info where language=langs.language
+                    order by votes desc nulls last,movie_id limit 100
+                ) regional
             ), scores as (
                 select candidate, sum(weight::double precision) as relevance
                 from edges group by candidate
             ), votes as (
                 %s
+            ), recent as (
+                select movie_id, 0.025::double precision as boost from title_info
+                where popularity>0 order by popularity desc nulls last,movie_id limit 250
+            ), pool as materialized (
+                select m.id,coalesce(s.relevance,0)+coalesce(r.boost,0) as score,coalesce(v.votes,0) as votes,
+                       coalesce(s.relevance>0,false) as personal
+                from movies m left join scores s on s.candidate=m.id left join votes v on v.movie_id=m.id
+                left join recent r on r.movie_id=m.id
+                where not exists(select from history where movie_id=m.id)
+                  and not exists(select from collection_items where user_id=:uid and label='Watched' and movie_id=m.id)
+                order by score desc,votes desc,m.id limit 500
             ), ranked as (
-            select c.*, coalesce(s.relevance,0) as score, v.votes,
-                   row_number() over(partition by c.genres[1] order by coalesce(s.relevance,0) desc,
-                                     v.votes desc nulls last,c.id) as repetition
-            from catalog c left join scores s on s.candidate=c.id
-            left join votes v on v.movie_id=c.id
-            where not exists(select from history where movie_id=c.id)
-              and not exists(select from collection_items where user_id=:uid and label='Watched' and movie_id=c.id)
+            select c.*, p.score, p.votes,p.personal,
+                   row_number() over(partition by c.genres[1] order by p.score desc,p.votes desc,c.id) as repetition
+            from catalog c join pool p on p.id=c.id
             )
-            select *, score>0 as personalized from ranked
+            select *, personal as personalized from ranked
             order by score - greatest(repetition-3,0)*0.03 desc, votes desc nulls last, id limit :limit
             """.formatted(votes)).param("uid", userId).param("hybrid", hybrid).param("limit", limit));
     }
@@ -118,9 +139,11 @@ class DiscoveryApi {
                 .query(Boolean.class).single()) {
             throw new ResponseStatusException(NOT_FOUND, "Movie not found");
         }
+        if (id>=1000000000) semantic.prepare(id);
         return picks(db.sql("""
             with matches as (
                 select candidate, weight from neighbors where seed=:id
+                union all select candidate,weight from content_neighbors where seed=:id and :id>=1000000000
             ), related as (
                 select candidate, weight as relevance from matches
                 union all

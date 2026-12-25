@@ -53,6 +53,8 @@ class MediaApi {
     }
 
     private void remember(int id, TmdbClient.Media media) {
+        for (var actor : media.cast()) credit(id,"Actor",actor.name());
+        for (var name : media.directors()) credit(id,"Director",name);
         var providers = media.streaming().stream().filter(r -> r.country().equals("US"))
                 .flatMap(r -> r.services().stream()).toList();
         db.sql("""
@@ -63,6 +65,10 @@ class MediaApi {
             where title_info.details_updated is null or title_info.details_updated < now()-interval '12 hours'
             """).params(id,media.status(),media.runtime(),media.episodes(),
                 String.join(Character.toString(31),providers)).update();
+    }
+
+    private void credit(int id, String role, String name) {
+        db.sql("insert into title_people values(?,?,?) on conflict do nothing").params(id,role,name).update();
     }
 
     private Result result(int id, boolean full, TmdbClient.Media media, boolean unavailable) {

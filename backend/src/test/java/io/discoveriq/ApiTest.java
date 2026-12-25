@@ -92,6 +92,15 @@ class ApiTest {
     }
 
     @Test
+    void favoriteDirectorsInfluenceFeed() throws Exception {
+        db.update("insert into title_people values (3,'Director','Example')");
+        db.update("insert into favorites values (10001,'Director','Example')");
+        api.perform(get("/api/users/10001/recommendations")).andExpect(jsonPath("$[0].id").value(3));
+        db.update("delete from favorites where user_id=10001");
+        api.perform(get("/api/users/10001/recommendations")).andExpect(jsonPath("$[0].id").value(2));
+    }
+
+    @Test
     void chartFilters() throws Exception {
         db.update("insert into release_info(movie_id,language,countries) values (2,'en',array['US'])");
         db.update("insert into charts values ('popular',1,2)");
