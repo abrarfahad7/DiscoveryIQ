@@ -65,7 +65,7 @@ class TmdbClient {
     record Actor(String name, String character) {}
     record Media(int tmdbId, String poster, String backdrop, String overview,
                  double rating, int votes, int runtime, List<Actor> cast, String trailer,
-                 List<String> directors, List<Streaming> streaming) {}
+                 List<String> directors, List<Streaming> streaming, String status, int episodes, int seasons) {}
     record Streaming(String country, List<String> services) {}
 
     boolean enabled() { return client != null; }
@@ -182,7 +182,8 @@ class TmdbClient {
         return new Media(item.path("id").asInt(), image(item,"poster_path","w500"),
                 image(item,"backdrop_path","w1280"), item.path("overview").asText(""),
                 item.path("vote_average").asDouble(), item.path("vote_count").asInt(),
-                item.path("runtime").asInt(), List.copyOf(actors), trailer, List.copyOf(directors), List.copyOf(streaming));
+                item.path("runtime").asInt(item.path("episode_run_time").path(0).asInt()), List.copyOf(actors), trailer, List.copyOf(directors), List.copyOf(streaming),item.path("status").asText(""),item.path("number_of_episodes").asInt(),
+                item.path("number_of_seasons").asInt());
     }
 
     static String image(String path, String size) {

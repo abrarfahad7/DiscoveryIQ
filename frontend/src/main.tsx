@@ -22,6 +22,7 @@ import { api, title, useQuery, user, year, profile } from "./api";
 import type { Movie, Page } from "./api";
 import { useLibrary } from "./useLibrary";
 import { Dashboard, Organize, useShelf } from "./Library";
+import { World, defaults } from "./World";
 import { Online } from "./Online";
 import { Assistant } from "./Assistant";
 import { Experiment } from "./Experiment";
@@ -51,13 +52,7 @@ function App() {
     document.documentElement.dataset.theme = dark ? "night" : "day";
     localStorage.setItem("theme", document.documentElement.dataset.theme);
   }, [dark]);
-  const [options, setOptions] = useState({
-    since: "",
-    sort: "id",
-    shelf: "",
-    country: "",
-    language: "",
-  });
+  const [options, setOptions] = useState(defaults);
   const [genre, setGenre] = useState("");
   const [page, setPage] = useState(0);
   const [revision, refresh] = useState(0);
@@ -134,7 +129,7 @@ function App() {
     setTerm("");
     setSemantic(false);
     setGenre("");
-    setOptions({ since: "", sort: "id", shelf: "", country: "", language: "" });
+    setOptions(defaults);
     setPage(0);
     setSlide(0);
     window.scrollTo(0, 0);
@@ -181,7 +176,11 @@ function App() {
             <Artwork movie={m} enabled={enabled} />
           </div>
           <strong>{title(m)}</strong>
-          <small>{[year(m), m.genres[0]].filter(Boolean).join("  ·  ")}</small>
+          <small>
+            {[year(m), m.id >= 1500000000 ? "TV series" : m.genres[0]]
+              .filter(Boolean)
+              .join("  ·  ")}
+          </small>
         </button>
         {save(m)}
       </article>
@@ -250,7 +249,7 @@ function App() {
               type="search"
               value={query}
               maxLength={200}
-              placeholder="Search movies"
+              placeholder="Movies & series"
               aria-label="Search movies"
               onChange={(e) => {
                 setView("Explore");
@@ -337,7 +336,7 @@ function App() {
               : view === "Explore"
                 ? term
                   ? "Search results"
-                  : "Explore movies"
+                  : "Explore the world"
                 : "My library"}
           </h2>
           {view === "Discover" && (
@@ -384,6 +383,21 @@ function App() {
           </div>
         )}
         {view === "Explore" && !semantic && (
+          <World
+            options={options}
+            genre={genre}
+            change={(v) => {
+              setOptions(v);
+              setPage(0);
+            }}
+            reset={(v, g) => {
+              navigate("Explore");
+              setOptions(v);
+              setGenre(g);
+            }}
+          />
+        )}
+        {view === "Explore" && !semantic && (
           <div className="tools">
             <select
               aria-label="Chart"
@@ -393,7 +407,12 @@ function App() {
                 setPage(0);
               }}
             >
-              <option value="">All movies</option>
+              <option value="">All charts</option>
+              <option value="series">Trending series</option>
+              <option value="airing">On the air</option>
+              <option value="soon">Upcoming series</option>
+              <option value="korea">Popular Korean TV</option>
+              <option value="netflix">New on Netflix · US</option>
               <option value="trending">Trending this week</option>
               <option value="popular">Popular on TMDB</option>
               <option value="now">In theaters · US</option>
@@ -430,13 +449,22 @@ function App() {
               }}
             >
               <option value="">All years</option>
-              {[2025, 2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950].map(
-                (y) => (
-                  <option key={y} value={y}>
-                    Since {y}
-                  </option>
-                ),
-              )}
+              {[
+                new Date().getFullYear(),
+                2025,
+                2020,
+                2010,
+                2000,
+                1990,
+                1980,
+                1970,
+                1960,
+                1950,
+              ].map((y) => (
+                <option key={y} value={y}>
+                  Since {y}
+                </option>
+              ))}
             </select>
             <select
               disabled={!!options.shelf}
@@ -448,15 +476,21 @@ function App() {
               }}
             >
               <option value="id">Catalog order</option>
+              <option value="popular">Most popular</option>
+              <option value="score">Top rated</option>
               <option value="recent">Newest first</option>
               <option value="alpha">Title A–Z</option>
             </select>
-            <small>{search.data?.total} movies</small>
+            <small>{search.data?.total?.toLocaleString()} titles</small>
           </div>
         )}
         {view === "Explore" &&
           !semantic &&
           enabled &&
+          !genre &&
+          !options.language &&
+          !options.shelf &&
+          !options.country &&
           term &&
           page === 0 &&
           search.data && (
@@ -655,7 +689,10 @@ function App() {
                 />
               </div>
               <div>
-                <small>{year(active)}</small>
+                <small>
+                  {active.id >= 1500000000 ? "TV series" : "Movie"} ·{" "}
+                  {year(active)}
+                </small>
                 <h2 id="movie-title">{title(active)}</h2>
                 <p>{active.genres.join(" · ")}</p>
                 <Scores data={details.data} />

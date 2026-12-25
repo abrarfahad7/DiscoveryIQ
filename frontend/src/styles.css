@@ -9,6 +9,46 @@ html[data-theme="night"] {
   --ink: #fff;
   --muted: #bdc6d2;
 }
+.world {
+  margin-top: 22px;
+  padding: 4px 20px 18px;
+  background: var(--panel, #fffdf8);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.destinations {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 0 14px;
+  scroll-snap-type: x proximity;
+}
+.destinations button {
+  scroll-snap-align: start;
+  white-space: nowrap;
+  padding: 15px 19px;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(115deg, #20475a, #276960);
+}
+.destinations button:nth-child(3n + 2) {
+  background: linear-gradient(115deg, #62365f, #963f4f);
+}
+.destinations button:nth-child(3n) {
+  background: linear-gradient(115deg, #384065, #545294);
+}
+.destinations button[aria-pressed="true"] {
+  outline: 3px solid var(--red);
+  outline-offset: -3px;
+}
+.world summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.tools > * {
+  max-width: 100%;
+}
 .tools {
   display: flex;
   gap: 12px;

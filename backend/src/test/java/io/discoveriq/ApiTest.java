@@ -61,6 +61,19 @@ class ApiTest {
     }
 
     @Test
+    void internationalFilters() throws Exception {
+        db.update("insert into movies values(1500000001,'Example (2025)','tv')");
+        db.update("""
+            insert into title_info(movie_id,original_title,runtime,episode_count,status,providers)
+            values (1500000001,'달',50,12,'Ended',array['Netflix'])
+            """);
+        api.perform(get("/api/movies?kind=tv&minutes=60&episodes=15&service=Netflix&status=Ended&title=달"))
+            .andExpect(jsonPath("$.total").value(1));
+        api.perform(get("/api/movies?kind=tv&episodes=8")).andExpect(jsonPath("$.total").value(0));
+        api.perform(get("/api/movies?score=11")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void chartFilters() throws Exception {
         db.update("insert into release_info(movie_id,language,countries) values (2,'en',array['US'])");
         db.update("insert into charts values ('popular',1,2)");
