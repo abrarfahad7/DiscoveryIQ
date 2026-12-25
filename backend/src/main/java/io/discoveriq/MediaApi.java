@@ -37,7 +37,7 @@ class MediaApi {
             """).param(id).query((rs,n)->new TmdbClient.Media(rs.getInt(1),
                 TmdbClient.image(rs.getString(2),"w500"),TmdbClient.image(rs.getString(3),"w1280"),
                 rs.getString(4),rs.getDouble(5),rs.getInt(6),rs.getInt(7),java.util.List.of(),
-                null,java.util.List.of(),java.util.List.of(),null,0,0)).optional();
+                null,java.util.List.of(),java.util.List.of(),null,0,0,java.util.List.of())).optional();
         if (!client.enabled() || (!full && stored.isPresent())) return result(id, full, stored.orElse(null), false);
         var identity = db.sql("""
             select tmdb_id,imdb_id from movie_identities where movie_id=? and catalog_title=?
@@ -53,6 +53,13 @@ class MediaApi {
     }
 
     private void remember(int id, TmdbClient.Media media) {
+        if (!media.keywords().isEmpty()) {
+            db.sql("""
+                insert into title_keywords(movie_id,tags) values(?,string_to_array(?,chr(31)))
+                on conflict(movie_id) do update set tags=excluded.tags,fetched=now()
+                where title_keywords.tags is distinct from excluded.tags
+                """).params(id,String.join(Character.toString(31),media.keywords())).update();
+        }
         for (var actor : media.cast()) credit(id,"Actor",actor.name());
         for (var name : media.directors()) credit(id,"Director",name);
         var providers = media.streaming().stream().filter(r -> r.country().equals("US"))

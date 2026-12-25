@@ -23,9 +23,9 @@ class TmdbTest {
     void matchesReorderedTitleAndCachesSeparateDetail() {
         server.expect(requestTo("https://fixture.invalid/search/movie?query=The%20Test&primary_release_year=1999&language=en-US&include_adult=false"))
             .andRespond(withSuccess("{\"results\":[" + match + "]}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://fixture.invalid/movie/9?language=en-US&append_to_response=credits,videos,watch/providers"))
+        server.expect(requestTo("https://fixture.invalid/movie/9?language=en-US&append_to_response=credits,videos,watch/providers,keywords"))
             .andRespond(withSuccess("""
-                {"id":9,"watch/providers":{"results":{"US":{"flatrate":[{"provider_name":"TestStream"}]}}},
+                {"id":9,"keywords":{"keywords":[{"name":"Space Travel"}]},"watch/providers":{"results":{"US":{"flatrate":[{"provider_name":"TestStream"}]}}},
                  "credits":{"crew":[{"job":"Director","name":"Director A"}],"cast":[{"name":"Actor","character":"Pilot"}]},
                  "videos":{"results":[{"site":"YouTube","type":"Trailer","key":"invalid/path"},
                  {"site":"YouTube","type":"Trailer","key":"abcdefghijk","official":true}]},
@@ -36,6 +36,7 @@ class TmdbTest {
         var data = client.lookup("Test, The (1999)",true).orElseThrow();
         assertEquals("Director A",data.directors().getFirst());
         assertEquals("TestStream",data.streaming().getFirst().services().getFirst());
+        assertEquals("space travel",data.keywords().getFirst());
         assertEquals("Pilot",data.cast().getFirst().character());
         assertEquals(8.4,data.rating());
         assertEquals("https://www.youtube.com/watch?v=abcdefghijk",data.trailer());
@@ -57,7 +58,7 @@ class TmdbTest {
     @Test
     void verifiedIdentityBypassesMissingTitleAndRejectsStaleLinks() {
         server.expect(anything()).andRespond(withSuccess("{\"results\":[]}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://fixture.invalid/movie/40?language=en-US&append_to_response=credits,videos,watch/providers"))
+        server.expect(requestTo("https://fixture.invalid/movie/40?language=en-US&append_to_response=credits,videos,watch/providers,keywords"))
                 .andRespond(withSuccess("""
                     {"id":40,"imdb_id":"tt1000","title":"Unrelated translated title"}
                     """, MediaType.APPLICATION_JSON));

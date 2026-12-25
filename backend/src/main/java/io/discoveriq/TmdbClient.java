@@ -51,7 +51,7 @@ class TmdbClient {
     Optional<Media> byIdentity(Identity identity, String kind) {
         if (!enabled()) return Optional.empty();
         return cache.get(kind + ":identity:" + identity.tmdbId() + ":" + identity.imdbId(), key -> {
-            var item = request("/" + kind + "/{id}?language=en-US&append_to_response=credits,videos,watch/providers", identity.tmdbId());
+            var item = request("/" + kind + "/{id}?language=en-US&append_to_response=credits,videos,watch/providers,keywords", identity.tmdbId());
             if (item.path("id").asInt() != identity.tmdbId() || item.path("adult").asBoolean()) {
                 return Optional.empty();
             }
@@ -65,7 +65,7 @@ class TmdbClient {
     record Actor(String name, String character) {}
     record Media(int tmdbId, String poster, String backdrop, String overview,
                  double rating, int votes, int runtime, List<Actor> cast, String trailer,
-                 List<String> directors, List<Streaming> streaming, String status, int episodes, int seasons) {}
+                 List<String> directors, List<Streaming> streaming, String status, int episodes, int seasons, List<String> keywords) {}
     record Streaming(String country, List<String> services) {}
 
     boolean enabled() { return client != null; }
@@ -183,11 +183,17 @@ class TmdbClient {
                 streaming.add(new Streaming(country, List.copyOf(services)));
             }
         });
+        Set<String> keywords = new TreeSet<>();
+        var metadata = item.path("keywords");
+        for (var entry : metadata.path(metadata.has("keywords") ? "keywords" : "results")) {
+            String name = entry.path("name").asText("").strip().toLowerCase(Locale.ROOT);
+            if (!name.isBlank()) keywords.add(name);
+        }
         return new Media(item.path("id").asInt(), image(item,"poster_path","w500"),
                 image(item,"backdrop_path","w1280"), item.path("overview").asText(""),
                 item.path("vote_average").asDouble(), item.path("vote_count").asInt(),
                 item.path("runtime").asInt(item.path("episode_run_time").path(0).asInt()), List.copyOf(actors), trailer, List.copyOf(directors), List.copyOf(streaming),item.path("status").asText(""),item.path("number_of_episodes").asInt(),
-                item.path("number_of_seasons").asInt());
+                item.path("number_of_seasons").asInt(), List.copyOf(keywords));
     }
 
     static String image(String path, String size) {

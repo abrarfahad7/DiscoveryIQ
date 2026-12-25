@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from .data import connect
 from .remote import genre_map, provider
 from .world import install_batch, normalize
+from . import keywords
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -37,6 +38,8 @@ def update_details(db, kind, item):
     if not row[0]:
         return
     mid = row[0]
+    if "keywords" in item:
+        keywords.store(db, mid, item["keywords"])
     providers = item.get("watch/providers",{}).get("results",{}).get("US",{}).get("flatrate",[])
     names = item.get("alternative_titles",{})
     aliases = [a["title"] for a in names.get("titles",names.get("results",[])) if a.get("title")]
@@ -57,7 +60,7 @@ def update_details(db, kind, item):
 def fetch_details(client, pool, targets):
     def fetch(target):
         k, tid = target
-        item = client.fetch(f"{k}/{tid}", append_to_response="credits,watch/providers,alternative_titles")
+        item = client.fetch(f"{k}/{tid}", append_to_response="credits,watch/providers,alternative_titles,keywords")
         if item.get("id")==tid and normalize(k,item,{}):
             return k,item
     return list(filter(None,pool.map(fetch,targets)))
@@ -186,6 +189,8 @@ def sync(force=False):
                         db.execute("""insert into charts select %s,%s,min(movie_id) from movie_identities
                                    where kind=%s and tmdb_id=%s on conflict do nothing""",(shelf,rank,kind,tid))
                 checkpoint(db,"daily")
+            if not force:
+                keywords.backfill()
         if "weekly" not in state or (today-state["weekly"].date()).days>=7:
             weekly(client, db, pool)
 

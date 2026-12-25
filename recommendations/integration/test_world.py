@@ -3,12 +3,28 @@ import unittest
 from unittest.mock import patch
 from contextlib import nullcontext
 from discoveriq.remote import lookup
+from discoveriq.hybrid import plot_words
+from discoveriq.keywords import store
 
 from discoveriq.data import connect
 from discoveriq.world import install_batch, normalize
 
 
 class GlobalImportTest(unittest.TestCase):
+    def test_keyword_cache_and_full_plot_lexical_match(self):
+        self.assertEqual(os.environ["POSTGRES_DB"], "discoveriq_test")
+        with connect() as db, patch("discoveriq.hybrid.connect",return_value=nullcontext(db)):
+            db.execute("insert into movies values(8,'Example')")
+            db.execute("insert into release_info(movie_id,overview) values (8,%s)",
+                       ("A strange discovery. "*25+"A hidden observatory appears.",))
+            for key in ("keywords","results"):
+                store(db,8,{key:[{"name":"Space Voyage"},{"name":"space voyage"}]})
+            self.assertEqual(db.execute("select tags from title_keywords where movie_id=8").fetchone()[0],
+                             ["space voyage"])
+            self.assertIn(8,plot_words("observatory"))
+            self.assertEqual(plot_words("unrelated"),{})
+            db.rollback()
+
     def test_lookup(self):
         self.assertEqual(os.environ["POSTGRES_DB"], "discoveriq_test")
         with connect() as db, patch("discoveriq.remote.connect", return_value=nullcontext(db)), \
