@@ -8,7 +8,7 @@ Start with [local setup](../README.md#local-setup), migrations through V9 and th
 
 1. In **My library**, type a new profile name and choose **Create or open**. Bookmark the resulting URL. Existing names reopen that profile.
 2. Choose favorite genres on **Discover**. A like or a rating of four or five supplies positive evidence. Hide, rate low or mark watched to remove a title from the main feed. A save alone keeps a movie eligible.
-3. Use **Explore → Title** for release, country, original language and chart filters. Charts preserve provider order. Switch to **Natural language** to ask “funny after 2010”, followed by “above 7”. The separate search bar searches titles and genres directly.
+3. Use **Explore → Title** for release, country, original language and chart filters. Charts preserve provider order. Switch to **Natural language** to ask “funny after 2010”, followed by “above 7”. The separate search bar uses the same contextual ranking and supports paging.
 4. Open a movie to mark it watched, create a list or toggle list membership. Watched stores one timestamp per movie. Removing the last item removes an empty list. Actors and directors are keyed by role and display name, so namesakes can coincide.
 5. Subscription listings use the selected region, initially US. Data from JustWatch via TMDB can be delayed or incomplete. Use the link in details to verify. No purchase or playback is initiated by the app.
 
@@ -32,7 +32,7 @@ The former Phase 10 launcher checked chart freshness on start with a token. Othe
 
 Start Ollama on 127.0.0.1 port 11434 with OLLAMA_NO_CLOUD=1, pull qwen2.5:1.5b once and set LOCAL_CHAT=1 before starting the FastAPI encoder. The prepared Windows launcher checks for .tools/ollama/ollama.exe alongside the repository and uses the models directory under the local DiscoverIQ data folder. Keep the model files out of Git.
 
-The last four prompts travel to Spring and FastAPI on loopback. The encoder ranks local titles, genres and short plot excerpts. Simple English rules support one genre or mood, after/since/before years and TMDB score thresholds. Reset to replace an earlier genre. Scores are out of ten, distinct from MovieLens ratings. IMDb scores are unavailable. The model explains the first match using the available summary. It may make mistakes. Without Ollama the same matches have a fixed explanation. Without the encoder use Title search. TMDB, poster images, external trailer links and initial downloads require network access.
+The last four prompts travel to Spring and FastAPI on loopback. The encoder ranks local titles, genres, indexed plots and related keywords. See [contextual search](search.md). Simple English rules support one genre or mood, after/since/before years and TMDB score thresholds. Reset to replace an earlier genre. Scores are out of ten, distinct from MovieLens ratings. IMDb scores are unavailable. The model explains the first match using the available summary. It may make mistakes. Without Ollama the same matches have a fixed explanation. Without the encoder use Title search. TMDB, poster images, external trailer links and initial downloads require network access.
 
 ## API examples
 

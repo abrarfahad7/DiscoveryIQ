@@ -12,7 +12,7 @@ For a series, open its details and use the season buttons. Each season is reques
 
 ## Reproduce the setup
 
-1. Complete [local setup](../README.md#local-setup) and run Flyway through V12. Load MovieLens 1M and publish the original collaborative graph. For existing catalogs keep the same database. Back it up with pg_dump first.
+1. Complete [local setup](../README.md#local-setup) and run Flyway through V13. Load MovieLens 1M and publish the original collaborative graph. For existing catalogs keep the same database. Back it up with pg_dump first.
 2. In recommendations install the Python 3.12 dependencies with `python -m pip install -r semantic.txt`. Set the database environment and supply TMDB_READ_TOKEN privately to both the Spring and Python processes. The prepared launcher uses Windows-protected storage. Run the [original identity audit](tmdb.md) before expansion to avoid duplicates.
 3. Run `python -m discoveriq.world --target 100000`. Imports use language and year windows. The target counts all local titles including existing records. A batch can overshoot. Run the same command to resume after interruption. Raising the target consumes remaining source pages, which are finite. This is a selection of titles rather than a complete TMDB mirror.
 4. Set DISCOVER_CACHE to a private local folder, then optionally run `python -m discoveriq.embeddings` before starting the encoder. The prepared PC uses %LOCALAPPDATA%/DiscoverIQ/index. The first pass takes several minutes and downloads a pinned multilingual model. Restart the encoder after changing Python code.

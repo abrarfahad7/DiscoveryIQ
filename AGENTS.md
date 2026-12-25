@@ -1,5 +1,7 @@
 # DiscoverIQ contributor instructions
 
+Phase 16 keeps contextual queries on loopback. Avoid title-specific boosts. Test both search routes and format filters with synthetic fixtures, then run any personal search checks locally without committing queries, provider responses or indexes.
+
 Phase 15 keeps movie and TV provider IDs distinct. Preserve the legacy keys and use the global catalog worker for synchronization. Never run the legacy movie-only chart refresh over mixed charts. Use only synthetic titles in CI and keep assistant queries local.
 
 Phases 9–14 run locally. Never expose the assistant, profile APIs or model server publicly. Use only local models. Keep personal data and downloaded media out of demo assets. Exclude the billion-plus ID range from MovieLens training and keep audit writes limited to the original catalog.

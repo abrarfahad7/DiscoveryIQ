@@ -3,6 +3,7 @@ import { api, title, type Movie } from "./api";
 
 export type Result = {
   reply: string;
+  related?: string[];
   items: (Movie & { score: number | null })[];
 };
 export type Answer = Result | "pending" | undefined;
@@ -10,7 +11,11 @@ export function Assistant({
   open,
   answer,
   change,
+  kind,
+  chooseKind,
 }: {
+  kind: string;
+  chooseKind: (kind: string) => void;
   open: (movie: Movie) => void;
   answer: Answer;
   change: (answer: Answer) => void;
@@ -22,41 +27,65 @@ export function Assistant({
   const busy = answer === "pending";
   const result = busy ? undefined : answer;
   const [failed, setFailed] = useState(false);
+
+  async function ask(turns: string[], format: string) {
+    request.current?.abort();
+    const ctrl = new AbortController();
+    request.current = ctrl;
+    change("pending");
+    setFailed(false);
+    try {
+      const next = await api<Result>(
+        "/assistant",
+        { text: turns.join("\n"), kind: format },
+        ctrl.signal,
+      );
+      if (ctrl.signal.aborted) return;
+      change(next);
+      setHistory(turns);
+      if (turns !== history) setQuery("");
+    } catch {
+      if (ctrl.signal.aborted) return;
+      change(undefined);
+      setFailed(true);
+    }
+  }
   return (
     <section className="experiment">
+      <div className="tools" role="group" aria-label="Search format">
+        {[
+          ["", "All titles"],
+          ["movie", "Movies"],
+          ["tv", "TV series"],
+        ].map(([value, label]) => (
+          <button
+            key={value}
+            aria-pressed={kind === value}
+            disabled={busy}
+            onClick={() => {
+              if (kind === value) return;
+              chooseKind(value);
+              if (history.length) ask(history, value);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <h3>Ask DiscoverIQ</h3>
       <p>
-        Try “funny adventures after 2010”, then “above 7”. Scores use TMDB out
-        of 10.
+        Describe a story, setting or theme. Refine it with “after 2010” or
+        “above 7” (TMDB scores out of 10).
       </p>
       {history.map((h, i) => (
         <p key={i}>You · {h}</p>
       ))}
       <form
         className="tools"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
           if (!query.trim() || busy) return;
-          const turns = [...history, query.trim()].slice(-4);
-          const ctrl = new AbortController();
-          request.current = ctrl;
-          change("pending");
-          setFailed(false);
-          try {
-            const next = await api<Result>(
-              "/assistant",
-              { text: turns.join("\n") },
-              ctrl.signal,
-            );
-            if (ctrl.signal.aborted) return;
-            change(next);
-            setHistory(turns);
-            setQuery("");
-          } catch {
-            if (ctrl.signal.aborted) return;
-            change(undefined);
-            setFailed(true);
-          }
+          ask([...history, query.trim()].slice(-4), kind);
         }}
       >
         <input
@@ -75,6 +104,7 @@ export function Assistant({
           onClick={() => {
             setHistory([]);
             change(undefined);
+            chooseKind("");
             setQuery("");
             setFailed(false);
           }}
@@ -89,9 +119,12 @@ export function Assistant({
             ? "Local assistant unavailable. Try title search."
             : result?.reply}
       </p>
+      {!!result?.related?.length && (
+        <p>Related themes · {result.related.join(" · ")}</p>
+      )}
       {!busy && (
         <div className="tools">
-          {result?.items.map((m) => (
+          {result?.items.slice(0, 3).map((m) => (
             <button key={m.id} onClick={() => open(m)}>
               {title(m)} {m.score != null ? " · " + m.score.toFixed(1) : ""}
             </button>

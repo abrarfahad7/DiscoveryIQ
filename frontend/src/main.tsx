@@ -106,7 +106,7 @@ function App() {
           new URLSearchParams({
             title: term,
             genre,
-            ...(semantic ? {} : options),
+            ...(semantic ? { kind: options.kind } : options),
             page: String(page),
             size: "24",
           })
@@ -527,6 +527,11 @@ function App() {
             key={query}
             open={open}
             answer={visibleAnswer}
+            kind={options.kind}
+            chooseKind={(kind) => {
+              setPage(0);
+              setOptions({ ...options, kind });
+            }}
             change={(next) => {
               setPage(0);
               setAnswer(next);

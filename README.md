@@ -117,5 +117,6 @@ Invoke-RestMethod "$api/users/10001/ratings"
 13. Watched history, named profiles, lists, favorite people and streaming availability
 14. Reproducible timings, design diagrams and [portfolio notes](docs/portfolio.md)
 15. [Global catalog, multilingual search, episode progress and updates](docs/global.md)
+16. [Local contextual search, theme expansion and reranking](docs/search.md)
 
 See [the local feature guide](docs/features.md) for setup, privacy boundaries and API examples.
