@@ -101,6 +101,14 @@ class ApiTest {
     }
 
     @Test
+    void rejectInvalidSemanticFormatBeforeContactingEncoder() throws Exception {
+        api.perform(get("/api/semantic?title=Example&kind=unknown")).andExpect(status().isBadRequest());
+        api.perform(put("/api/assistant").contentType("application/json").content("""
+            {"text":"example","kind":"unsupported"}
+            """)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void chartFilters() throws Exception {
         db.update("insert into release_info(movie_id,language,countries) values (2,'en',array['US'])");
         db.update("insert into charts values ('popular',1,2)");

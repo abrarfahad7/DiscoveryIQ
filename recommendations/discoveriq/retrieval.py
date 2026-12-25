@@ -5,6 +5,8 @@ import faiss
 import numpy as np
 
 from .data import connect
+from .hybrid import Hybrid
+from .rerank import Reranker
 from .embeddings import corpus, vectors
 
 
@@ -20,11 +22,13 @@ class Index:
             [f"{title}. A {', '.join(genres)} movie." for _, title, genres in self.movies])
         with connect() as db:
             self.vector = db.execute("select to_regclass('movie_vectors') is not null").fetchone()[0]
-        faiss.omp_set_num_threads(4)
-        self.graph = faiss.IndexHNSWFlat(384, 16, faiss.METRIC_INNER_PRODUCT)
-        self.graph.hnsw.efConstruction = 60
-        self.graph.hnsw.efSearch = 160
-        self.graph.add(self.matrix)
+        if not self.vector:
+            faiss.omp_set_num_threads(4)
+            self.graph = faiss.IndexHNSWFlat(384, 16, faiss.METRIC_INNER_PRODUCT)
+            self.graph.hnsw.efConstruction = 60
+            self.graph.hnsw.efSearch = 160
+            self.graph.add(self.matrix)
+        self.hybrid = Hybrid(self, records, Reranker() if persistent else None)
         self.lock = threading.Lock()
         self.published = set()
         if self.vector:
@@ -56,43 +60,27 @@ class Index:
             if seed in self.published:
                 return
             pos = self.positions[seed]
-            scores, indices = self.graph.search(self.matrix[pos:pos+1], 31)
             with connect() as db, db.cursor() as cur:
+                if self.vector:
+                    cur.execute("""
+                        select movie_id,1-(embedding <=> %s::vector) as score from movie_vectors
+                        where movie_id<>%s order by embedding <=> %s::vector limit 30
+                    """,(str(self.matrix[pos].tolist()),seed,str(self.matrix[pos].tolist())))
+                    candidates = cur.fetchall()
+                else:
+                    scores, indices = self.graph.search(self.matrix[pos:pos+1], 31)
+                    candidates = [(self.movies[j][0], score) for j,score in zip(indices[0],scores[0])
+                                  if j>=0 and j!=pos][:30]
                 cur.execute("delete from content_neighbors where seed=%s",(seed,))
                 with cur.copy("copy content_neighbors from stdin") as copy:
-                    for j, score in zip(indices[0], scores[0]):
-                        if j >= 0 and j != pos and score > 0:
-                            copy.write_row((seed, self.movies[j][0], min(float(score),1.0)))
+                    for mid,score in candidates:
+                        if score > 0:
+                            copy.write_row((seed,mid,min(float(score),1.0)))
             self.published.add(seed)
 
-    def search(self, text, genre, page, size):
-        vec = self.encoder.encode([text])
-        if self.vector:
-            with connect() as db:
-                rows = db.execute("""
-                    with shortlist as (
-                        select movie_id, embedding <=> %s::vector as distance
-                        from movie_vectors order by distance limit 800
-                    ), candidates as (
-                        select movie_id,distance from shortlist union all
-                        select id,-1 from catalog where strpos(lower(title),lower(%s))>0
-                    )
-                    select id,title,genres from catalog c join (
-                      select movie_id,min(distance) d from candidates group by movie_id
-                    ) v on v.movie_id=c.id where (%s='' or %s=any(c.genres))
-                    order by d,id limit 120
-                    """, (str(vec[0].tolist()),text,genre,genre)).fetchall()
-        else:
-            literal = [i for i,m in enumerate(self.movies)
-                       if text.casefold() in m[1].casefold() and (not genre or genre in m[2])]
-            if genre:
-                scores = self.matrix @ vec[0]
-                valid = np.array([i for i,m in enumerate(self.movies) if genre in m[2]],dtype=int)
-                nearest = valid[np.argsort(-scores[valid], kind="stable")[:120]]
-            else:
-                nearest = self.graph.search(vec, min(len(self.movies), 120))[1][0]
-            ordered = dict.fromkeys(literal + [int(i) for i in nearest if i>=0])
-            rows = [self.movies[i] for i in list(ordered)[:120]]
-        return dict(total=len(rows), page=page, size=size, items=[
-            dict(id=i, title=t, genres=g) for i,t,g in rows[page*size:(page+1)*size]
+    def search(self, text, genre, page, size, kind=""):
+        order, _ = self.hybrid.rank(text,genre,kind)
+        rows = [self.movies[i] for i in order[page*size:(page+1)*size]]
+        return dict(total=len(order),page=page,size=size,items=[
+            dict(id=i,title=t,genres=g,kind="tv" if i>=1500000000 else "movie") for i,t,g in rows
         ])

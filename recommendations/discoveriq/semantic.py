@@ -10,6 +10,7 @@ from urllib.request import urlopen
 import numpy as np
 import onnxruntime as ort
 from fastapi import FastAPI, Query, Body
+from typing import Literal
 from .assistant import answer
 from .remote import router
 from . import sync
@@ -41,7 +42,7 @@ class Encoder:
         self.tokens = Tokenizer.from_file(artifact("tokenizer.json", "tokenizer.json",
             "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441"))
         self.tokens.enable_padding()
-        self.tokens.enable_truncation(max_length=32)
+        self.tokens.enable_truncation(max_length=128)
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = 6
         self.session = ort.InferenceSession(artifact("model.onnx", "onnx/model_quantized.onnx",
@@ -65,6 +66,7 @@ def update(app):
         app.state.index = Index(index.encoder, persistent=True)
     else:
         index.feedback()
+        index.hybrid.refresh_if_changed()
 
 
 async def monitor(app):
@@ -97,13 +99,14 @@ app.include_router(sync.router)
 
 @app.get("/search")
 def search(title: str = Query(min_length=1, max_length=200), genre: str = Query("", max_length=64),
-           page: int = Query(0, ge=0, le=1000000), size: int = Query(24, ge=1, le=100)):
-    return app.state.index.search(title.strip(), genre, page, size)
+           kind: Literal["","movie","tv"] = "", page: int = Query(0, ge=0, le=1000000), size: int = Query(24, ge=1, le=100)):
+    return app.state.index.search(title.strip(), genre, page, size, kind)
 
 
 @app.post("/assistant")
-def assistant(text: str = Body(embed=True, min_length=1, max_length=600)):
-    return answer(app.state.index, text)
+def assistant(text: str = Body(min_length=1, max_length=600),
+              kind: Literal["","movie","tv"] = Body("")):
+    return answer(app.state.index, text, kind)
 
 
 @app.put("/neighbors/{seed}")

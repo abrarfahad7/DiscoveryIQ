@@ -20,14 +20,16 @@ class SemanticApi {
         factory.setReadTimeout(3000);
         var generation = new SimpleClientHttpRequestFactory();
         generation.setConnectTimeout(700);
-        generation.setReadTimeout(25000);
+        generation.setReadTimeout(30000);
         chat = RestClient.builder().baseUrl(origin).requestFactory(generation).build();
         client = RestClient.builder().baseUrl(origin).requestFactory(factory).build();
     }
 
-    record Prompt(@NotBlank @Size(max=600) String text) {}
-    record Match(int id, String title, java.util.List<String> genres, Double score) {}
-    record Answer(String reply, java.util.List<Match> items) {}
+    record Prompt(@NotBlank @Size(max=600) String text, @Pattern(regexp="|movie|tv") String kind) {
+        Prompt { if (kind == null) kind = ""; }
+    }
+    record Match(int id, String title, java.util.List<String> genres, Double score, String kind) {}
+    record Answer(String reply, java.util.List<Match> items, java.util.List<String> related) {}
 
     void prepare(int seed) {
         try {
@@ -89,11 +91,12 @@ class SemanticApi {
     @GetMapping("/api/semantic")
     CatalogApi.Results semantic(@RequestParam @NotBlank @Size(max=200) String title,
                                 @RequestParam(defaultValue="") @Size(max=64) String genre,
+                                @RequestParam(defaultValue="") @Pattern(regexp="|movie|tv") String kind,
                                 @RequestParam(defaultValue="0") @Min(0) @Max(1000000) int page,
                                 @RequestParam(defaultValue="24") @Min(1) @Max(100) int size) {
         try {
-            return client.get().uri("/search?title={q}&genre={g}&page={p}&size={s}",
-                    title, genre, page, size).retrieve().body(CatalogApi.Results.class);
+            return chat.get().uri("/search?title={q}&genre={g}&kind={k}&page={p}&size={s}",
+                    title, genre, kind, page, size).retrieve().body(CatalogApi.Results.class);
         } catch (RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Semantic search unavailable");
         }
